@@ -372,6 +372,13 @@ del.sg-del.sg-outside { text-decoration-color: var(--outside); }
   .st-find > input[aria-label="Find"] { flex: 1 1 120px; width: 120px; min-width: 0; }
   .studio-shell:has(.ms-page-body:focus, .st-toolbar select:focus, .st-find input:focus) :is(.st-header, .st-draft-note, .st-footer) { display: none !important; }
 }
+/* scroll-padding is where the browser starts scrolling to keep the cursor in view. On an iPhone, 120px at each end left
+   about three calm lines above the keyboard: dragging the cursor with the space bar anywhere else scrolled the page,
+   which put new text under the cursor, and it ran away (measured on the iPhone simulator, 2026-12-27). iOS scrolls at
+   the edges by itself; add no scrolling of our own there. */
+@media (pointer: coarse) {
+  .ms-scroll { scroll-padding: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .ms-meridian::before { transition: none; }
 }
