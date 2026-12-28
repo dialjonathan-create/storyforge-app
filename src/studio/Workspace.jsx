@@ -1,5 +1,5 @@
 // One chapter open in the studio: binder | manuscript | chat (spec §2.1).
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import * as Y from "yjs";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -10,7 +10,7 @@ import CollaborationCursor from "@tiptap/extension-collaboration-cursor";
 import { ySyncPluginKey } from "y-prosemirror";
 import { SIGNED_OUT_EVENT, currentSession, isChildProfile } from "../auth.js";
 import { call, isRewritePage, whoAmI } from "./api.js";
-import { MANUSCRIPT_EXTENSIONS, authorLabel } from "./schema.js";
+import { HIGHLIGHTS, INKS, MANUSCRIPT_EXTENSIONS, authorLabel, markRange } from "./schema.js";
 import { blockPlainText, countWords, docPlainText, docToMarkdown, markdownToDoc, pendingSuggestions, textHash } from "./manuscriptMarkdown.js";
 import { applyAbilityOps, convertToSuggestion, listSuggestions, resolveSuggestions, suggestionAttrs } from "./suggestions.js";
 import { applyOutsideChange, encodeState, FRAGMENT, writeDocToFragment, base64ToBytes, yFragmentToDoc } from "./yjsManuscript.js";
@@ -96,6 +96,13 @@ function revealCaret(view) {
   } catch { /* not laid out yet */ }
 }
 
+/** The size of the manuscript's text, 1 to 8. Kept on the device: a phone and a big screen want different sizes. */
+export const TEXT_SIZES = 8;
+function savedTextSize(fallback) {
+  const n = Number(prefs().textSize) || Number(fallback) || 3;
+  return Math.max(1, Math.min(TEXT_SIZES, Math.round(n)));
+}
+
 export default function Workspace({ universeId, storyId, chapterNumber, page = chapterNumber, settings, setSettings }) {
   const nav = useNavigate();
   // Who is writing is fixed for this page: a lapsed session must still say whose PIN to ask for.
@@ -111,11 +118,14 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
   const [drawer, setDrawer] = useState(null); // history | share | print
   const [findOpen, setFindOpen] = useState(false);
   const [toast, setToast] = useState(null);
+  const [noteOpen, setNoteOpen] = useState(false);      // the new-draft note, a tag to tap on a phone
   const [saveState, setSaveState] = useState({ state: "saved", at: null });
   const [publishState, setPublishState] = useState(null);
   const [tick, setTick] = useState(0);
   const [binderOpen, setBinderOpen] = useState(() => prefs().binder !== false);
   const [chatOpen, setChatOpen] = useState(() => prefs().chat !== false);
+  const [textSize, setTextSize] = useState(() => savedTextSize(settings.textSize));
+  const sizeAnchor = useRef(null);
   const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine !== false));
   const ydocRef = useRef(null);
   const syncRef = useRef(null);
@@ -191,6 +201,40 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId]);
+
+  const changeTextSize = (next) => {
+    const box = document.querySelector(".ms-scroll")?.getBoundingClientRect();
+    const first = box && [...document.querySelectorAll(".ms-page-body > *")].find((e) => e.getBoundingClientRect().bottom > box.top + 1);
+    sizeAnchor.current = first ? { el: first, top: first.getBoundingClientRect().top, height: first.getBoundingClientRect().height, boxTop: box.top } : null;
+    savePrefs({ ...prefs(), textSize: next });
+    setTextSize(next);
+  };
+  // The paragraph at the top of the screen stays there when the size changes.
+  useLayoutEffect(() => {
+    const a = sizeAnchor.current;
+    sizeAnchor.current = null;
+    const scroller = document.querySelector(".ms-scroll");
+    if (!a?.el.isConnected || !scroller) return;
+    const now = a.el.getBoundingClientRect();
+    const above = Math.max(0, a.boxTop - a.top);                   // how far into the paragraph the screen began
+    const wanted = above ? a.boxTop - (above / (a.height || 1)) * now.height : a.top;
+    scroller.scrollTop += now.top - wanted;
+  }, [textSize]);
+
+  // On a phone the title bar steps aside while writing. Keep the text where it was on the screen when that happens.
+  useEffect(() => {
+    const scroller = document.querySelector(".ms-scroll"), shell = document.querySelector(".studio-shell");
+    if (!scroller || !shell || typeof ResizeObserver === "undefined") return undefined;
+    const topOf = () => scroller.getBoundingClientRect().top - shell.getBoundingClientRect().top;
+    let top = topOf();
+    const watch = new ResizeObserver(() => {
+      const now = topOf();
+      if (now !== top && window.matchMedia("(max-width: 599px)").matches) scroller.scrollTop += now - top;
+      top = now;
+    });
+    watch.observe(scroller);
+    return () => watch.disconnect();
+  }, [opened]);
 
   // --- the editor ---------------------------------------------------------------------
   const suggestMode = useMemo(() => Extension.create({
@@ -465,7 +509,12 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14M3 10h14M3 16h14" /></svg>
         </button>
         <div className="st-title">
-          <span className="st-story">{opened?.story?.title || storyId}</span>
+          <div className="st-story-line">
+            <span className="st-story">{opened?.story?.title || storyId}</span>
+            {rewrite && opened && !publishState?.text && (
+              <button type="button" className="chip draft st-draft-tag" aria-expanded={noteOpen} aria-label="New draft: what this is" onClick={() => setNoteOpen(!noteOpen)}>New draft</button>
+            )}
+          </div>
           <input
             className="st-chapter-title" aria-label="Chapter title" value={title} placeholder={`Chapter ${chapterNumber}`}
             readOnly={!canEdit}
@@ -499,7 +548,7 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
       </header>
 
       {rewrite && opened && !publishState?.text && (
-        <div className="st-banner" role="note">
+        <div className={`st-banner st-draft-note ${noteOpen ? "open" : ""}`} role="note">
           <span>This is a new draft of chapter {chapterNumber}. Readers still have the current one until you publish this; the current one stays in History.</span>
           <Link className="st-link" to={`/studio/${universeId}/${storyId}/${chapterNumber}`}>Open the current chapter</Link>
         </div>
@@ -520,10 +569,10 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
       )}
 
       <main className="st-manuscript">
-        <Toolbar editor={editor} canWrite={canWrite && mode !== "viewing"} settings={settings} setSettings={setSettings} onFind={() => setFindOpen(true)} tick={tick} />
+        <Toolbar editor={editor} canWrite={canWrite && mode !== "viewing"} settings={settings} setSettings={setSettings} onFind={() => setFindOpen(true)} tick={tick} textSize={textSize} onTextSize={changeTextSize} />
         {findOpen && editor && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
-        <div className="ms-scroll">
-          <article className={`ms-page font-${settings.font || "serif"} size-${settings.textSize || 3}`}>
+        <div className={`ms-scroll size-${textSize}`}>
+          <article className={`ms-page font-${settings.font || "serif"}`}>
             <div className="ms-meridian" aria-hidden="true" style={{ "--goal": goal ? Math.min(1, sessionWords / goal) : 0 }} />
             {!opened ? <div className="ms-loading" role="status">Opening chapter {chapterNumber}…</div> : <EditorContent editor={editor} />}
             {editor && opened && <SelectionBar editor={editor} allowed={canWrite && mode !== "viewing"} tick={tick}>
@@ -599,7 +648,49 @@ function SelectionBar({ editor, allowed, children }) {
   );
 }
 
-function Toolbar({ editor, canWrite, settings, setSettings, onFind }) {
+/** Highlight or text color: a writer's own marks, seen in the studio only. Fixed in place, because the phone's toolbar
+ *  scrolls sideways and would cut it off. Nothing here takes the focus, so the selection and the keyboard stay. */
+function ColorPicker({ editor, kind, label, colors, canWrite }) {
+  const [at, setAt] = useState(null);
+  const ref = useRef(null);
+  const now = editor.getAttributes("comment")[kind] || null;
+  const empty = editor.state.selection.empty;
+  useEffect(() => {
+    if (!at) return undefined;
+    const away = (e) => { if (!ref.current?.contains(e.target)) setAt(null); };
+    const esc = (e) => { if (e.key === "Escape") setAt(null); };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", esc);
+    window.addEventListener("resize", away);
+    return () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", esc); window.removeEventListener("resize", away); };
+  }, [at]);
+  const open = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setAt(at ? null : { top: r.bottom + 6, left: Math.max(8, Math.min(r.left - 40, window.innerWidth - 268)) });
+  };
+  const pick = (color) => {
+    const { from, to } = editor.state.selection;
+    if (from !== to) editor.view.dispatch(markRange(editor.state.tr, from, to, { [kind]: color }));
+    setAt(null);
+  };
+  return (
+    <span ref={ref} className="st-color" onMouseDown={(e) => e.preventDefault()}>
+      <button type="button" className={`st-tool st-color-${kind}`} data-color={now || undefined} aria-label={label} title={label} aria-expanded={Boolean(at)} disabled={!canWrite} onClick={open}><span>A</span></button>
+      {at && (
+        <span className="st-swatches" role="group" aria-label={label} style={{ position: "fixed", top: at.top, left: at.left }}>
+          {empty ? <span className="st-swatch-note">Select some text first.</span> : <>
+            {colors.map((c) => (
+              <button key={c} type="button" className={`st-swatch ${now === c ? "on" : ""}`} data-kind={kind} data-color={c} aria-label={`${label}: ${c}`} aria-pressed={now === c} title={c} onClick={() => pick(c)}>A</button>
+            ))}
+            <button type="button" className="st-swatch none" aria-label={`${label}: none`} title="None" onClick={() => pick(null)}>×</button>
+          </>}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Toolbar({ editor, canWrite, settings, setSettings, onFind, textSize, onTextSize }) {
   if (!editor) return <div className="st-toolbar" />;
   const block = editor.isActive("heading", { level: 1 }) ? "h1" : editor.isActive("heading", { level: 2 }) ? "h2" : editor.isActive("heading", { level: 3 }) ? "h3" : editor.isActive("blockquote") ? "quote" : "p";
   const setBlock = (v) => {
@@ -627,6 +718,8 @@ function Toolbar({ editor, canWrite, settings, setSettings, onFind }) {
       {mark("italic", "Italic", "⌘I")}
       {mark("underline", "Underline", "⌘U")}
       {mark("strike", "Strikethrough", "⌘⇧X")}
+      <ColorPicker editor={editor} kind="hl" label="Highlight" colors={HIGHLIGHTS} canWrite={canWrite} />
+      <ColorPicker editor={editor} kind="ink" label="Text color" colors={INKS} canWrite={canWrite} />
       <button type="button" className="st-tool" aria-label="Scene break" title="Scene break (***)" disabled={!canWrite} onClick={() => editor.chain().focus().insertContent({ type: "sceneBreak" }).run()}>⁂</button>
       <span className="st-sep" />
       <button type="button" className="st-tool" aria-label="Undo" title="Undo (⌘Z)" disabled={!canWrite} onClick={() => editor.chain().focus().undo().run()}>↶</button>
@@ -634,6 +727,11 @@ function Toolbar({ editor, canWrite, settings, setSettings, onFind }) {
       <button type="button" className="st-tool" aria-label="Find and replace" title="Find and replace (⌘F)" onClick={onFind}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5" /><path d="M12.5 12.5L17 17" /></svg>
       </button>
+      <span className="st-sep" />
+      {[[-1, "Smaller text", "A−"], [1, "Larger text", "A+"]].map(([step, label, glyph]) => (
+        <button key={step} type="button" className="st-tool st-size" aria-label={label} title={label} disabled={step < 0 ? textSize <= 1 : textSize >= TEXT_SIZES}
+          onMouseDown={(e) => e.preventDefault()} onClick={() => onTextSize(textSize + step)}>{glyph}</button>
+      ))}
       <span className="st-grow" />
       <select aria-label="Theme" value={settings.theme || "dark"} onChange={(e) => setSettings({ ...settings, theme: e.target.value })}>
         <option value="dark">Otherwise</option>
@@ -691,7 +789,7 @@ export function addComment(editor, ydoc, me) {
   const { from, to } = editor.state.selection;
   const $pos = editor.state.doc.resolve(from);
   const pid = $pos.depth >= 1 ? $pos.node(1).attrs.pid : null;
-  editor.view.dispatch(editor.state.tr.addMark(from, to, editor.schema.marks.comment.create({ id })).setMeta("suggestConverted", true));
+  editor.view.dispatch(markRange(editor.state.tr, from, to, { id }));
   ydoc.getMap("comments").set(id, { id, pid, quote: editor.state.doc.textBetween(from, to, " ").slice(0, 200), body: "", author: me, authorKind: "person", createdAt: new Date().toISOString(), resolved: false, replies: [], draft: true });
   editor.commands.setTextSelection(to);
 }

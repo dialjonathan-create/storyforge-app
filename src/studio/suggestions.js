@@ -18,6 +18,7 @@ import { Fragment, Slice } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { AddMarkStep, Mapping, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from "@tiptap/pm/transform";
 import { newPid, parseInline } from "./manuscriptMarkdown.js";
+import { markRange } from "./schema.js";
 
 const COALESCE_MS = 90_000;
 
@@ -351,7 +352,7 @@ export function applyAbilityOps(state, ops, { mode = "suggest", requestedBy = nu
     if (op.op === "comment") {
       const located = locate(hit, op.quote);
       const id = suggestionId().replace("s_", "c_");
-      if (located) tr.addMark(located.from, located.to, schema.marks.comment.create({ id }));
+      if (located) markRange(tr, located.from, located.to, { id });
       comments.push({ id, pid: op.pid, quote: op.quote || "", body: String(op.body || op.text || ""), stale: !located && Boolean(op.quote) });
       applied.push(op);
       continue;

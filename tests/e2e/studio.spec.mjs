@@ -352,6 +352,100 @@ test("writing on a phone: the modes and counts step aside for the text, and come
   await expect(page.locator(".st-footer")).toBeVisible();
 });
 
+test("a new draft on a phone: the note is a tag to tap, and writing gets the whole top of the screen", async ({ page }) => {
+  await page.request.post("/__rewrite");
+  await page.setViewportSize({ width: 393, height: 430 });
+  await page.addInitScript(() => localStorage.setItem("otherwise_studio_prefs", JSON.stringify({ chat: false })));
+  await openChapter(page);
+  await page.goto(page.url().replace(/\/\d+$/, "/2~new"));
+  await expect(body(page)).toContainText("toward the west this time");
+  // The iOS app's own rules at this width (storyforge-ios, StudioBridge.swift).
+  await page.addStyleTag({ content: `.studio-narrow { display: none !important; } @media (max-width: 599px) {
+    .studio .st-header { flex-wrap: wrap; height: auto; gap: 6px 8px; padding: 8px 12px; }
+    .st-modes { display: inline-flex !important; order: 2; flex: 1 0 100%; }
+    .st-toolbar { flex-wrap: nowrap !important; overflow-x: auto; } .st-toolbar > * { flex-shrink: 0; } }` });
+  const tag = page.getByRole("button", { name: /New draft/ });
+  await expect(tag).toBeVisible();
+  await expect(page.locator(".st-draft-note")).toBeHidden();
+  await tag.click();
+  await expect(page.locator(".st-draft-note")).toContainText("Readers still have the current one");
+  await tag.click();
+  const para = body(page).locator("p").first();
+  await para.click();
+  await expect(page.locator(".st-header")).toBeHidden();
+  await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
+  expect(await page.locator(".ms-scroll").evaluate((e) => e.getBoundingClientRect().top)).toBeLessThan(60);
+  await body(page).evaluate((e) => e.blur());
+  await expect(page.getByRole("button", { name: "Publish" })).toBeVisible();
+  await expect(tag).toBeVisible();
+});
+
+test("text size: bigger text on a wider page, remembered on this device", async ({ page }) => {
+  await page.setViewportSize({ width: 1900, height: 1100 });
+  await openChapter(page);
+  const size = () => body(page).evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+  const width = () => page.locator(".ms-page").evaluate((e) => e.clientWidth);
+  const [s0, w0] = [await size(), await width()];
+  const bigger = page.getByRole("button", { name: "Larger text" });
+  await bigger.click();
+  await bigger.click();
+  expect(await size()).toBeGreaterThan(s0 * 1.2);
+  expect(await width()).toBeGreaterThan(w0 * 1.1);
+  const chosen = await size();
+  await page.reload();
+  await expect(body(page)).toContainText("Sable stood at the rail");
+  expect(await size()).toBe(chosen);
+  for (let i = 0; i < 8 && await bigger.isEnabled(); i++) await bigger.click();
+  await expect(bigger).toBeDisabled();
+  expect(await page.locator(".ms-scroll").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("highlight and text color: seen in the studio, undone, never published", async ({ page }) => {
+  await openChapter(page);
+  await page.getByRole("button", { name: "Highlight", exact: true }).click();
+  await expect(page.locator(".st-swatches")).toContainText("Select some text first");
+  await page.keyboard.press("Escape");
+  await selectText(page, "a very long time");
+  await page.waitForTimeout(300);
+  await page.getByRole("button", { name: "Highlight", exact: true }).click();
+  await page.getByRole("button", { name: "Highlight: green" }).click();
+  await expect(body(page).locator('[data-hl="green"]')).toHaveText("a very long time");
+  await page.getByRole("button", { name: "Text color", exact: true }).click();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "colors.png") });
+  await page.getByRole("button", { name: "Text color: red" }).click();
+  await expect(body(page).locator('[data-hl="green"][data-ink="red"]')).toHaveText("a very long time");
+  await page.waitForTimeout(700);
+  await page.getByRole("button", { name: "Text color", exact: true }).click();
+  await page.getByRole("button", { name: "Text color: none" }).click();
+  await expect(body(page).locator("[data-ink]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(body(page).locator('[data-ink="red"]')).toHaveCount(1);
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.locator(".st-banner")).toContainText("Published");
+  const prose = (await state(page)).published["1"].prose;
+  expect(prose).toContain("Sable stood at the rail for a very long time, watching");
+  expect(prose).not.toMatch(/<span|data-|hl|ink/);
+});
+
+test("find: the close button sits at the right edge, on a phone too", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("otherwise_studio_prefs", JSON.stringify({ chat: false })));      // as the iOS app does
+  await openChapter(page);
+  await page.getByRole("button", { name: "Find and replace" }).click();
+  for (const width of [1400, 393]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [bar, x, find] = await Promise.all([".st-find", ".st-find-close", '.st-find input[aria-label="Find"]'].map((q) => page.locator(q).boundingBox()));
+    expect(bar.x + bar.width - (x.x + x.width)).toBeLessThan(20);
+    expect(Math.abs(x.y + x.height / 2 - (find.y + find.height / 2))).toBeLessThan(6);
+  }
+  for (const width of [393, 1400]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.locator('.st-find input[aria-label="Find"]').click();
+    await page.getByRole("button", { name: "Close find" }).click();
+    await expect(page.locator(".st-find")).toHaveCount(0);
+    if (width === 393) await page.getByRole("button", { name: "Find and replace" }).click();
+  }
+});
+
 test("the toolbar follows the cursor once it rests", async ({ page }) => {
   await openChapter(page);
   await page.locator(".ms-page-body h1").click();

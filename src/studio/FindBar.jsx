@@ -63,7 +63,9 @@ export default function FindBar({ editor, onClose }) {
   };
 
   return (
-    <div className="st-find" role="search" aria-label="Find and replace">
+    // Pressing a button keeps the focus in the search box: on a phone, losing it brings the title bar back and moves
+    // the button out from under the finger before the tap lands.
+    <div className="st-find" role="search" aria-label="Find and replace" onMouseDown={(e) => { if (!e.target.closest("input:not([type=checkbox])")) e.preventDefault(); }}>
       <input ref={input} aria-label="Find" placeholder="Find" value={q} onChange={(e) => { setQ(e.target.value); setIndex(0); }}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); go(e.shiftKey ? index - 1 : index + (matches.length && editor.state.selection.from === matches[index]?.from ? 1 : 0)); } if (e.key === "Escape") onClose(); }} />
       <span className="muted" aria-live="polite">{q ? `${matches.length ? (index % matches.length) + 1 : 0} of ${matches.length}` : ""}</span>
@@ -74,7 +76,7 @@ export default function FindBar({ editor, onClose }) {
       <button type="button" className="st-btn ghost" disabled={!matches.length || !editor.isEditable} onClick={replaceAll}>Replace all</button>
       <label className="check"><input type="checkbox" checked={cs} onChange={(e) => setCs(e.target.checked)} /> Match case</label>
       <label className="check"><input type="checkbox" checked={ww} onChange={(e) => setWw(e.target.checked)} /> Whole words</label>
-      <button type="button" className="st-icon" aria-label="Close find" onClick={onClose}>×</button>
+      <button type="button" className="st-find-close" aria-label="Close find" title="Close (Esc)" onClick={onClose}>×</button>
     </div>
   );
 }
