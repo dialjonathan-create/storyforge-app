@@ -62,7 +62,11 @@ function selectionInfo(editor) {
 }
 
 /** iOS moves the cursor with a long press on the space bar but never scrolls a web editor to follow it, so it stops at
- *  the last line showing above the keyboard. On a touch screen the page keeps a line of text beyond the cursor. */
+ *  the last line showing above the keyboard. On a touch screen the page keeps a line of text beyond the cursor.
+ *  One line at a time, a few times a second: scrolling on every step put new text under the finger, which moved the
+ *  cursor, which scrolled again, and it ran away (Jonathan, 2026-12-27: "moves too fast when I drag"). */
+export const FOLLOW_EVERY_MS = 280;
+let followedAt = -Infinity;
 export function followCaret(view, scroller = document.querySelector(".ms-scroll"), touch = window.matchMedia?.("(pointer: coarse)").matches) {
   if (!touch || !scroller || !view.hasFocus() || !view.state.selection.empty) return;
   let caret;
@@ -70,8 +74,26 @@ export function followCaret(view, scroller = document.querySelector(".ms-scroll"
   const box = scroller.getBoundingClientRect();
   const line = Math.max(24, (caret.bottom - caret.top) * 1.5);
   if (box.height < line * 4) return;
-  if (caret.bottom > box.bottom - line) scroller.scrollTop += Math.min(line * 2, caret.bottom - box.bottom + line);
-  else if (caret.top < box.top + line) scroller.scrollTop -= Math.min(line * 2, box.top + line - caret.top);
+  // Wholly out of sight: bring it just back, at once. A finger on the page can't put it there, so this can't run away.
+  if (caret.top >= box.bottom) { scroller.scrollTop += Math.ceil(caret.bottom - box.bottom) + 2; followedAt = performance.now(); return; }
+  if (caret.bottom <= box.top) { scroller.scrollTop -= Math.ceil(box.top - caret.top) + 2; followedAt = performance.now(); return; }
+  if (performance.now() - followedAt < FOLLOW_EVERY_MS) return;
+  const before = scroller.scrollTop;
+  if (caret.bottom > box.bottom - line) scroller.scrollTop += Math.min(line, caret.bottom - box.bottom + line);
+  else if (caret.top < box.top + line) scroller.scrollTop -= Math.min(line, box.top + line - caret.top);
+  if (scroller.scrollTop !== before) followedAt = performance.now();
+}
+
+/** Once the cursor rests out of sight, bring it back whole. */
+function revealCaret(view) {
+  const scroller = document.querySelector(".ms-scroll");
+  if (!scroller || !view.hasFocus() || !window.matchMedia?.("(pointer: coarse)").matches) return;
+  try {
+    const caret = view.coordsAtPos(view.state.selection.head);
+    const box = scroller.getBoundingClientRect();
+    if (caret.bottom > box.bottom) scroller.scrollTop += caret.bottom - box.bottom + 24;
+    else if (caret.top < box.top) scroller.scrollTop -= box.top - caret.top + 24;
+  } catch { /* not laid out yet */ }
 }
 
 export default function Workspace({ universeId, storyId, chapterNumber, page = chapterNumber, settings, setSettings }) {
@@ -213,7 +235,10 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
       // On a phone the cursor is dragged with a long press on the space bar, dozens of steps a second. The toolbar
       // and the word counts catch up when it rests; redrawing them on each step made it lag (2026-12-27).
       clearTimeout(caretRest.current);
-      caretRest.current = setTimeout(() => setTick((t) => t + 1), CARET_REST_MS);
+      caretRest.current = setTimeout(() => {
+        setTick((t) => t + 1);
+        if (!ed.isDestroyed) revealCaret(ed.view);
+      }, CARET_REST_MS);
       followCaret(ed.view);
       if (settings.typewriter) {
         try {
