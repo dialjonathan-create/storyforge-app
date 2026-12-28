@@ -325,10 +325,16 @@ del.sg-del.sg-outside { text-decoration-color: var(--outside); }
   .ms-meridian { left: 14px; top: 28px; bottom: 60px; }
   .st-toolbar select[aria-label="Theme"], .st-toolbar select[aria-label="Reading font"] { display: none; }
 }
-/* A phone with its keyboard up shows a few lines of text: while writing, the modes and the counts step aside.
-   !important: the iOS app's own small-screen rules show the modes with it. */
+/* A phone with its keyboard up shows a few lines of text: while writing, everything but the text and its toolbar
+   steps aside (the keyboard's check mark brings it back). A message about publishing stays.
+   !important: the iOS app's own small-screen rules lay the header out with it. */
+.st-story-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.st-draft-tag { display: none; }
 @media (max-width: 599px) {
-  .studio-shell:has(.ms-page-body:focus) .st-modes, .studio-shell:has(.ms-page-body:focus) .st-footer { display: none !important; }
+  .st-draft-tag { display: inline-block; position: relative; flex: none; line-height: 1.7; }
+  .st-draft-tag::after { content: ""; position: absolute; inset: -12px -10px; }      /* a finger-sized target */
+  .st-draft-note:not(.open) { display: none; }
+  .studio-shell:has(.ms-page-body:focus, .st-toolbar select:focus) :is(.st-header, .st-draft-note, .st-footer) { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ms-meridian::before { transition: none; }

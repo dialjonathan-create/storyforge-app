@@ -111,6 +111,7 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
   const [drawer, setDrawer] = useState(null); // history | share | print
   const [findOpen, setFindOpen] = useState(false);
   const [toast, setToast] = useState(null);
+  const [noteOpen, setNoteOpen] = useState(false);      // the new-draft note, a tag to tap on a phone
   const [saveState, setSaveState] = useState({ state: "saved", at: null });
   const [publishState, setPublishState] = useState(null);
   const [tick, setTick] = useState(0);
@@ -191,6 +192,21 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId]);
+
+  // On a phone the title bar steps aside while writing. Keep the text where it was on the screen when that happens.
+  useEffect(() => {
+    const scroller = document.querySelector(".ms-scroll"), shell = document.querySelector(".studio-shell");
+    if (!scroller || !shell || typeof ResizeObserver === "undefined") return undefined;
+    const topOf = () => scroller.getBoundingClientRect().top - shell.getBoundingClientRect().top;
+    let top = topOf();
+    const watch = new ResizeObserver(() => {
+      const now = topOf();
+      if (now !== top && window.matchMedia("(max-width: 599px)").matches) scroller.scrollTop += now - top;
+      top = now;
+    });
+    watch.observe(scroller);
+    return () => watch.disconnect();
+  }, [opened]);
 
   // --- the editor ---------------------------------------------------------------------
   const suggestMode = useMemo(() => Extension.create({
@@ -465,7 +481,12 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14M3 10h14M3 16h14" /></svg>
         </button>
         <div className="st-title">
-          <span className="st-story">{opened?.story?.title || storyId}</span>
+          <div className="st-story-line">
+            <span className="st-story">{opened?.story?.title || storyId}</span>
+            {rewrite && opened && !publishState?.text && (
+              <button type="button" className="chip draft st-draft-tag" aria-expanded={noteOpen} aria-label="New draft: what this is" onClick={() => setNoteOpen(!noteOpen)}>New draft</button>
+            )}
+          </div>
           <input
             className="st-chapter-title" aria-label="Chapter title" value={title} placeholder={`Chapter ${chapterNumber}`}
             readOnly={!canEdit}
@@ -499,7 +520,7 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
       </header>
 
       {rewrite && opened && !publishState?.text && (
-        <div className="st-banner" role="note">
+        <div className={`st-banner st-draft-note ${noteOpen ? "open" : ""}`} role="note">
           <span>This is a new draft of chapter {chapterNumber}. Readers still have the current one until you publish this; the current one stays in History.</span>
           <Link className="st-link" to={`/studio/${universeId}/${storyId}/${chapterNumber}`}>Open the current chapter</Link>
         </div>

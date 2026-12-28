@@ -352,6 +352,34 @@ test("writing on a phone: the modes and counts step aside for the text, and come
   await expect(page.locator(".st-footer")).toBeVisible();
 });
 
+test("a new draft on a phone: the note is a tag to tap, and writing gets the whole top of the screen", async ({ page }) => {
+  await page.request.post("/__rewrite");
+  await page.setViewportSize({ width: 393, height: 430 });
+  await page.addInitScript(() => localStorage.setItem("otherwise_studio_prefs", JSON.stringify({ chat: false })));
+  await openChapter(page);
+  await page.goto(page.url().replace(/\/\d+$/, "/2~new"));
+  await expect(body(page)).toContainText("toward the west this time");
+  // The iOS app's own rules at this width (storyforge-ios, StudioBridge.swift).
+  await page.addStyleTag({ content: `.studio-narrow { display: none !important; } @media (max-width: 599px) {
+    .studio .st-header { flex-wrap: wrap; height: auto; gap: 6px 8px; padding: 8px 12px; }
+    .st-modes { display: inline-flex !important; order: 2; flex: 1 0 100%; }
+    .st-toolbar { flex-wrap: nowrap !important; overflow-x: auto; } .st-toolbar > * { flex-shrink: 0; } }` });
+  const tag = page.getByRole("button", { name: /New draft/ });
+  await expect(tag).toBeVisible();
+  await expect(page.locator(".st-draft-note")).toBeHidden();
+  await tag.click();
+  await expect(page.locator(".st-draft-note")).toContainText("Readers still have the current one");
+  await tag.click();
+  const para = body(page).locator("p").first();
+  await para.click();
+  await expect(page.locator(".st-header")).toBeHidden();
+  await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
+  expect(await page.locator(".ms-scroll").evaluate((e) => e.getBoundingClientRect().top)).toBeLessThan(60);
+  await body(page).evaluate((e) => e.blur());
+  await expect(page.getByRole("button", { name: "Publish" })).toBeVisible();
+  await expect(tag).toBeVisible();
+});
+
 test("the toolbar follows the cursor once it rests", async ({ page }) => {
   await openChapter(page);
   await page.locator(".ms-page-body h1").click();
