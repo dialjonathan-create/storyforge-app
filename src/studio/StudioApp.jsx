@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Route, Routes, useParams } from "react-router-dom";
 import "./studio.css";
 import { currentSession } from "../auth.js";
-import { call } from "./api.js";
+import { call, isRewritePage } from "./api.js";
 import Workspace from "./Workspace.jsx";
 import Binder from "./Binder.jsx";
 import PrintView from "./PrintView.jsx";
@@ -42,7 +42,9 @@ function useFonts(font) {
 
 function ChapterRoute({ settings, setSettings }) {
   const { universeId, storyId, chapter } = useParams();
-  return <Workspace key={`${universeId}:${storyId}:${chapter}`} universeId={universeId} storyId={storyId} chapterNumber={Number(chapter)} settings={settings} setSettings={setSettings} />;
+  // "1~new" is the page of a new draft of chapter 1, beside the chapter readers have.
+  const page = isRewritePage(chapter) ? chapter : Number(chapter);
+  return <Workspace key={`${universeId}:${storyId}:${chapter}`} universeId={universeId} storyId={storyId} page={page} chapterNumber={parseInt(chapter, 10)} settings={settings} setSettings={setSettings} />;
 }
 
 function StudioHome() {
