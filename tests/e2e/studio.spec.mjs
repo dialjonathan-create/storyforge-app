@@ -380,6 +380,26 @@ test("a new draft on a phone: the note is a tag to tap, and writing gets the who
   await expect(tag).toBeVisible();
 });
 
+test("text size: bigger text on a wider page, remembered on this device", async ({ page }) => {
+  await page.setViewportSize({ width: 1900, height: 1100 });
+  await openChapter(page);
+  const size = () => body(page).evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+  const width = () => page.locator(".ms-page").evaluate((e) => e.clientWidth);
+  const [s0, w0] = [await size(), await width()];
+  const bigger = page.getByRole("button", { name: "Larger text" });
+  await bigger.click();
+  await bigger.click();
+  expect(await size()).toBeGreaterThan(s0 * 1.2);
+  expect(await width()).toBeGreaterThan(w0 * 1.1);
+  const chosen = await size();
+  await page.reload();
+  await expect(body(page)).toContainText("Sable stood at the rail");
+  expect(await size()).toBe(chosen);
+  for (let i = 0; i < 8 && await bigger.isEnabled(); i++) await bigger.click();
+  await expect(bigger).toBeDisabled();
+  expect(await page.locator(".ms-scroll").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 test("the toolbar follows the cursor once it rests", async ({ page }) => {
   await openChapter(page);
   await page.locator(".ms-page-body h1").click();

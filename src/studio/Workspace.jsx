@@ -1,5 +1,5 @@
 // One chapter open in the studio: binder | manuscript | chat (spec §2.1).
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import * as Y from "yjs";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -96,6 +96,13 @@ function revealCaret(view) {
   } catch { /* not laid out yet */ }
 }
 
+/** The size of the manuscript's text, 1 to 8. Kept on the device: a phone and a big screen want different sizes. */
+export const TEXT_SIZES = 8;
+function savedTextSize(fallback) {
+  const n = Number(prefs().textSize) || Number(fallback) || 3;
+  return Math.max(1, Math.min(TEXT_SIZES, Math.round(n)));
+}
+
 export default function Workspace({ universeId, storyId, chapterNumber, page = chapterNumber, settings, setSettings }) {
   const nav = useNavigate();
   // Who is writing is fixed for this page: a lapsed session must still say whose PIN to ask for.
@@ -117,6 +124,8 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
   const [tick, setTick] = useState(0);
   const [binderOpen, setBinderOpen] = useState(() => prefs().binder !== false);
   const [chatOpen, setChatOpen] = useState(() => prefs().chat !== false);
+  const [textSize, setTextSize] = useState(() => savedTextSize(settings.textSize));
+  const sizeAnchor = useRef(null);
   const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine !== false));
   const ydocRef = useRef(null);
   const syncRef = useRef(null);
@@ -192,6 +201,25 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId]);
+
+  const changeTextSize = (next) => {
+    const box = document.querySelector(".ms-scroll")?.getBoundingClientRect();
+    const first = box && [...document.querySelectorAll(".ms-page-body > *")].find((e) => e.getBoundingClientRect().bottom > box.top + 1);
+    sizeAnchor.current = first ? { el: first, top: first.getBoundingClientRect().top, height: first.getBoundingClientRect().height, boxTop: box.top } : null;
+    savePrefs({ ...prefs(), textSize: next });
+    setTextSize(next);
+  };
+  // The paragraph at the top of the screen stays there when the size changes.
+  useLayoutEffect(() => {
+    const a = sizeAnchor.current;
+    sizeAnchor.current = null;
+    const scroller = document.querySelector(".ms-scroll");
+    if (!a?.el.isConnected || !scroller) return;
+    const now = a.el.getBoundingClientRect();
+    const above = Math.max(0, a.boxTop - a.top);                   // how far into the paragraph the screen began
+    const wanted = above ? a.boxTop - (above / (a.height || 1)) * now.height : a.top;
+    scroller.scrollTop += now.top - wanted;
+  }, [textSize]);
 
   // On a phone the title bar steps aside while writing. Keep the text where it was on the screen when that happens.
   useEffect(() => {
@@ -541,10 +569,10 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
       )}
 
       <main className="st-manuscript">
-        <Toolbar editor={editor} canWrite={canWrite && mode !== "viewing"} settings={settings} setSettings={setSettings} onFind={() => setFindOpen(true)} tick={tick} />
+        <Toolbar editor={editor} canWrite={canWrite && mode !== "viewing"} settings={settings} setSettings={setSettings} onFind={() => setFindOpen(true)} tick={tick} textSize={textSize} onTextSize={changeTextSize} />
         {findOpen && editor && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
-        <div className="ms-scroll">
-          <article className={`ms-page font-${settings.font || "serif"} size-${settings.textSize || 3}`}>
+        <div className={`ms-scroll size-${textSize}`}>
+          <article className={`ms-page font-${settings.font || "serif"}`}>
             <div className="ms-meridian" aria-hidden="true" style={{ "--goal": goal ? Math.min(1, sessionWords / goal) : 0 }} />
             {!opened ? <div className="ms-loading" role="status">Opening chapter {chapterNumber}…</div> : <EditorContent editor={editor} />}
             {editor && opened && <SelectionBar editor={editor} allowed={canWrite && mode !== "viewing"} tick={tick}>
@@ -620,7 +648,7 @@ function SelectionBar({ editor, allowed, children }) {
   );
 }
 
-function Toolbar({ editor, canWrite, settings, setSettings, onFind }) {
+function Toolbar({ editor, canWrite, settings, setSettings, onFind, textSize, onTextSize }) {
   if (!editor) return <div className="st-toolbar" />;
   const block = editor.isActive("heading", { level: 1 }) ? "h1" : editor.isActive("heading", { level: 2 }) ? "h2" : editor.isActive("heading", { level: 3 }) ? "h3" : editor.isActive("blockquote") ? "quote" : "p";
   const setBlock = (v) => {
@@ -655,6 +683,11 @@ function Toolbar({ editor, canWrite, settings, setSettings, onFind }) {
       <button type="button" className="st-tool" aria-label="Find and replace" title="Find and replace (⌘F)" onClick={onFind}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5" /><path d="M12.5 12.5L17 17" /></svg>
       </button>
+      <span className="st-sep" />
+      {[[-1, "Smaller text", "A−"], [1, "Larger text", "A+"]].map(([step, label, glyph]) => (
+        <button key={step} type="button" className="st-tool st-size" aria-label={label} title={label} disabled={step < 0 ? textSize <= 1 : textSize >= TEXT_SIZES}
+          onMouseDown={(e) => e.preventDefault()} onClick={() => onTextSize(textSize + step)}>{glyph}</button>
+      ))}
       <span className="st-grow" />
       <select aria-label="Theme" value={settings.theme || "dark"} onChange={(e) => setSettings({ ...settings, theme: e.target.value })}>
         <option value="dark">Otherwise</option>

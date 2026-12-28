@@ -161,6 +161,8 @@
 .st-tool:hover:not(:disabled) { background: var(--brass-soft); color: var(--ink); }
 .st-tool.on { background: var(--brass-soft); color: var(--ink); }
 .glyph-bold { font-weight: 700; } .glyph-italic { font-style: italic; font-family: var(--book); font-size: 16px; } .glyph-underline { text-decoration: underline; } .glyph-strike { text-decoration: line-through; }
+.st-size { font-weight: 600; font-size: 15px; }
+.st-size[aria-label="Smaller text"] { font-size: 13px; }
 .st-sep { width: 1px; height: 20px; background: var(--rule); margin: 0 6px; }
 .st-grow { flex: 1; }
 .st-find { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; background: var(--page); border-bottom: 1px solid var(--rule); }
@@ -170,7 +172,8 @@
 
 .ms-scroll { flex: 1; overflow: auto; padding: 36px 24px 120px; scroll-padding: 120px; }
 .ms-page {
-  position: relative; max-width: 46rem; margin: 0 auto; background: var(--page); border-radius: 3px;
+  /* a line of about 70 letters at every size, so bigger text gets a wider page */
+  position: relative; max-width: calc(var(--ms-size, 1.25rem) * 34 + 160px); margin: 0 auto; background: var(--page); border-radius: 3px;
   box-shadow: var(--shadow-page); padding: 64px 72px 96px 88px; min-height: 70vh;
 }
 .ms-meridian { position: absolute; left: 52px; top: 64px; bottom: 96px; width: 2px; background: var(--rule); border-radius: 2px; }
@@ -180,7 +183,8 @@
 .ms-page-body { font-family: var(--book); font-size: var(--ms-size, 1.25rem); line-height: 1.72; color: var(--ink); outline: none; min-height: 40vh; caret-color: var(--brass); hyphens: manual; }
 .ms-page.font-sans .ms-page-body { font-family: var(--ui); font-size: calc(var(--ms-size, 1.25rem) * 0.86); line-height: 1.68; }
 .ms-page.font-dyslexic .ms-page-body { font-family: Lexend, var(--ui); font-size: calc(var(--ms-size, 1.25rem) * 0.86); line-height: 1.85; letter-spacing: 0.01em; }
-.ms-page.size-1 { --ms-size: 1.05rem; } .ms-page.size-2 { --ms-size: 1.15rem; } .ms-page.size-3 { --ms-size: 1.25rem; } .ms-page.size-4 { --ms-size: 1.4rem; } .ms-page.size-5 { --ms-size: 1.6rem; }
+.size-1 { --ms-size: 1.05rem; } .size-2 { --ms-size: 1.15rem; } .size-3 { --ms-size: 1.25rem; } .size-4 { --ms-size: 1.4rem; }
+.size-5 { --ms-size: 1.6rem; } .size-6 { --ms-size: 1.85rem; } .size-7 { --ms-size: 2.1rem; } .size-8 { --ms-size: 2.4rem; }
 .ms-page-body p { margin: 0 0 0.85em; }
 .ms-page-body h1, .ms-page-body h2, .ms-page-body h3 { font-family: var(--book); font-weight: 600; line-height: 1.25; margin: 1.2em 0 0.5em; }
 .ms-page-body h1 { font-size: 1.7em; } .ms-page-body h2 { font-size: 1.35em; } .ms-page-body h3 { font-size: 1.12em; }
@@ -217,7 +221,7 @@ del.sg-del.sg-outside { text-decoration-color: var(--outside); }
 .studio[data-theme="dark"] .st-bubble { background: #e9e0cc; color: #1a2330; }
 .studio[data-theme="dark"] .st-bubble button { color: #1a2330 !important; }
 
-.ms-choices { max-width: 46rem; margin: 28px auto 0; padding: 20px 24px; background: var(--chrome); border: 1px dashed var(--rule); border-radius: 6px; display: grid; gap: 8px; }
+.ms-choices { max-width: calc(var(--ms-size, 1.25rem) * 34 + 160px); margin: 28px auto 0; padding: 20px 24px; background: var(--chrome); border: 1px dashed var(--rule); border-radius: 6px; display: grid; gap: 8px; }
 .ms-choices h3 { font-size: 13px; color: var(--ink-2); }
 .ms-choices input { width: 100%; font-family: var(--book); font-size: 1.05rem; }
 .ms-offered ol { margin: 4px 0 8px; padding-left: 1.4em; font-family: var(--book); }
