@@ -10,7 +10,7 @@ import CollaborationCursor from "@tiptap/extension-collaboration-cursor";
 import { ySyncPluginKey } from "y-prosemirror";
 import { SIGNED_OUT_EVENT, currentSession, isChildProfile } from "../auth.js";
 import { call, isRewritePage, whoAmI } from "./api.js";
-import { MANUSCRIPT_EXTENSIONS, authorLabel } from "./schema.js";
+import { HIGHLIGHTS, INKS, MANUSCRIPT_EXTENSIONS, authorLabel, markRange } from "./schema.js";
 import { blockPlainText, countWords, docPlainText, docToMarkdown, markdownToDoc, pendingSuggestions, textHash } from "./manuscriptMarkdown.js";
 import { applyAbilityOps, convertToSuggestion, listSuggestions, resolveSuggestions, suggestionAttrs } from "./suggestions.js";
 import { applyOutsideChange, encodeState, FRAGMENT, writeDocToFragment, base64ToBytes, yFragmentToDoc } from "./yjsManuscript.js";
@@ -648,6 +648,48 @@ function SelectionBar({ editor, allowed, children }) {
   );
 }
 
+/** Highlight or text color: a writer's own marks, seen in the studio only. Fixed in place, because the phone's toolbar
+ *  scrolls sideways and would cut it off. Nothing here takes the focus, so the selection and the keyboard stay. */
+function ColorPicker({ editor, kind, label, colors, canWrite }) {
+  const [at, setAt] = useState(null);
+  const ref = useRef(null);
+  const now = editor.getAttributes("comment")[kind] || null;
+  const empty = editor.state.selection.empty;
+  useEffect(() => {
+    if (!at) return undefined;
+    const away = (e) => { if (!ref.current?.contains(e.target)) setAt(null); };
+    const esc = (e) => { if (e.key === "Escape") setAt(null); };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", esc);
+    window.addEventListener("resize", away);
+    return () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", esc); window.removeEventListener("resize", away); };
+  }, [at]);
+  const open = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setAt(at ? null : { top: r.bottom + 6, left: Math.max(8, Math.min(r.left - 40, window.innerWidth - 268)) });
+  };
+  const pick = (color) => {
+    const { from, to } = editor.state.selection;
+    if (from !== to) editor.view.dispatch(markRange(editor.state.tr, from, to, { [kind]: color }));
+    setAt(null);
+  };
+  return (
+    <span ref={ref} className="st-color" onMouseDown={(e) => e.preventDefault()}>
+      <button type="button" className={`st-tool st-color-${kind}`} data-color={now || undefined} aria-label={label} title={label} aria-expanded={Boolean(at)} disabled={!canWrite} onClick={open}><span>A</span></button>
+      {at && (
+        <span className="st-swatches" role="group" aria-label={label} style={{ position: "fixed", top: at.top, left: at.left }}>
+          {empty ? <span className="st-swatch-note">Select some text first.</span> : <>
+            {colors.map((c) => (
+              <button key={c} type="button" className={`st-swatch ${now === c ? "on" : ""}`} data-kind={kind} data-color={c} aria-label={`${label}: ${c}`} aria-pressed={now === c} title={c} onClick={() => pick(c)}>A</button>
+            ))}
+            <button type="button" className="st-swatch none" aria-label={`${label}: none`} title="None" onClick={() => pick(null)}>×</button>
+          </>}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function Toolbar({ editor, canWrite, settings, setSettings, onFind, textSize, onTextSize }) {
   if (!editor) return <div className="st-toolbar" />;
   const block = editor.isActive("heading", { level: 1 }) ? "h1" : editor.isActive("heading", { level: 2 }) ? "h2" : editor.isActive("heading", { level: 3 }) ? "h3" : editor.isActive("blockquote") ? "quote" : "p";
@@ -676,6 +718,8 @@ function Toolbar({ editor, canWrite, settings, setSettings, onFind, textSize, on
       {mark("italic", "Italic", "⌘I")}
       {mark("underline", "Underline", "⌘U")}
       {mark("strike", "Strikethrough", "⌘⇧X")}
+      <ColorPicker editor={editor} kind="hl" label="Highlight" colors={HIGHLIGHTS} canWrite={canWrite} />
+      <ColorPicker editor={editor} kind="ink" label="Text color" colors={INKS} canWrite={canWrite} />
       <button type="button" className="st-tool" aria-label="Scene break" title="Scene break (***)" disabled={!canWrite} onClick={() => editor.chain().focus().insertContent({ type: "sceneBreak" }).run()}>⁂</button>
       <span className="st-sep" />
       <button type="button" className="st-tool" aria-label="Undo" title="Undo (⌘Z)" disabled={!canWrite} onClick={() => editor.chain().focus().undo().run()}>↶</button>
@@ -745,7 +789,7 @@ export function addComment(editor, ydoc, me) {
   const { from, to } = editor.state.selection;
   const $pos = editor.state.doc.resolve(from);
   const pid = $pos.depth >= 1 ? $pos.node(1).attrs.pid : null;
-  editor.view.dispatch(editor.state.tr.addMark(from, to, editor.schema.marks.comment.create({ id })).setMeta("suggestConverted", true));
+  editor.view.dispatch(markRange(editor.state.tr, from, to, { id }));
   ydoc.getMap("comments").set(id, { id, pid, quote: editor.state.doc.textBetween(from, to, " ").slice(0, 200), body: "", author: me, authorKind: "person", createdAt: new Date().toISOString(), resolved: false, replies: [], draft: true });
   editor.commands.setTextSelection(to);
 }

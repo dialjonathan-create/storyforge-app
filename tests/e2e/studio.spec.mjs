@@ -400,6 +400,52 @@ test("text size: bigger text on a wider page, remembered on this device", async 
   expect(await page.locator(".ms-scroll").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
 });
 
+test("highlight and text color: seen in the studio, undone, never published", async ({ page }) => {
+  await openChapter(page);
+  await page.getByRole("button", { name: "Highlight", exact: true }).click();
+  await expect(page.locator(".st-swatches")).toContainText("Select some text first");
+  await page.keyboard.press("Escape");
+  await selectText(page, "a very long time");
+  await page.waitForTimeout(300);
+  await page.getByRole("button", { name: "Highlight", exact: true }).click();
+  await page.getByRole("button", { name: "Highlight: green" }).click();
+  await expect(body(page).locator('[data-hl="green"]')).toHaveText("a very long time");
+  await page.getByRole("button", { name: "Text color", exact: true }).click();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "colors.png") });
+  await page.getByRole("button", { name: "Text color: red" }).click();
+  await expect(body(page).locator('[data-hl="green"][data-ink="red"]')).toHaveText("a very long time");
+  await page.waitForTimeout(700);
+  await page.getByRole("button", { name: "Text color", exact: true }).click();
+  await page.getByRole("button", { name: "Text color: none" }).click();
+  await expect(body(page).locator("[data-ink]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(body(page).locator('[data-ink="red"]')).toHaveCount(1);
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.locator(".st-banner")).toContainText("Published");
+  const prose = (await state(page)).published["1"].prose;
+  expect(prose).toContain("Sable stood at the rail for a very long time, watching");
+  expect(prose).not.toMatch(/<span|data-|hl|ink/);
+});
+
+test("find: the close button sits at the right edge, on a phone too", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("otherwise_studio_prefs", JSON.stringify({ chat: false })));      // as the iOS app does
+  await openChapter(page);
+  await page.getByRole("button", { name: "Find and replace" }).click();
+  for (const width of [1400, 393]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [bar, x, find] = await Promise.all([".st-find", ".st-find-close", '.st-find input[aria-label="Find"]'].map((q) => page.locator(q).boundingBox()));
+    expect(bar.x + bar.width - (x.x + x.width)).toBeLessThan(20);
+    expect(Math.abs(x.y + x.height / 2 - (find.y + find.height / 2))).toBeLessThan(6);
+  }
+  for (const width of [393, 1400]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.locator('.st-find input[aria-label="Find"]').click();
+    await page.getByRole("button", { name: "Close find" }).click();
+    await expect(page.locator(".st-find")).toHaveCount(0);
+    if (width === 393) await page.getByRole("button", { name: "Find and replace" }).click();
+  }
+});
+
 test("the toolbar follows the cursor once it rests", async ({ page }) => {
   await openChapter(page);
   await page.locator(".ms-page-body h1").click();

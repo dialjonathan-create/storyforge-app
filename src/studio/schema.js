@@ -232,13 +232,48 @@ export const Deletion = Mark.create({
 
 // One comment mark per run of text (not overlapping): y-prosemirror stores an
 // overlapping mark under a hashed key, which the worker would have to reproduce.
+//
+// A writer's highlight (`hl`) and text color (`ink`) live on this same mark, with no `id` when there is no comment.
+// NEVER make them marks of their own: a device still open on an older studio deletes a whole paragraph that carries a
+// mark it doesn't know (y-prosemirror, createTextNodesFromYText), and the deletion syncs. Unknown attributes are
+// harmless. Being comment marks, they are also left out of published prose and of Ability's edits.
+export const HIGHLIGHTS = ["yellow", "green", "blue", "pink", "orange", "purple"];
+export const INKS = ["red", "orange", "green", "blue", "purple", "gray"];
+const known = (list, value) => (list.includes(value) ? value : null);
+
 export const Comment = Mark.create({
   name: "comment",
   inclusive: false,
-  addAttributes: () => ({ id: { default: null } }),
-  parseHTML: () => [{ tag: "span.ms-comment", getAttrs: (el) => ({ id: el.getAttribute("data-cid") }) }],
-  renderHTML: ({ mark }) => ["span", { class: "ms-comment", "data-cid": mark.attrs.id }, 0],
+  addAttributes: () => ({ id: { default: null }, hl: { default: null }, ink: { default: null } }),
+  parseHTML: () => [{
+    tag: "span.ms-comment, span.ms-mark",
+    getAttrs: (el) => ({ id: el.getAttribute("data-cid"), hl: known(HIGHLIGHTS, el.getAttribute("data-hl")), ink: known(INKS, el.getAttribute("data-ink")) }),
+  }],
+  renderHTML: ({ mark }) => {
+    const hl = known(HIGHLIGHTS, mark.attrs.hl), ink = known(INKS, mark.attrs.ink);
+    const attrs = { class: [mark.attrs.id && "ms-comment", (hl || ink) && "ms-mark"].filter(Boolean).join(" ") || "ms-mark" };
+    if (mark.attrs.id) attrs["data-cid"] = mark.attrs.id;
+    if (hl) attrs["data-hl"] = hl;
+    if (ink) attrs["data-ink"] = ink;
+    return ["span", attrs, 0];
+  },
 });
+
+/** Change part of the comment mark over a range ({id} | {hl} | {ink}; null takes it off) and keep the rest of it. */
+export function markRange(tr, from, to, patch) {
+  const type = tr.doc.type.schema.marks.comment;
+  const runs = [];
+  tr.doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isInline) return;
+    const had = type.isInSet(node.marks);
+    runs.push({ from: Math.max(from, pos), to: Math.min(to, pos + node.nodeSize), attrs: { id: null, hl: null, ink: null, ...(had?.attrs || {}), ...patch } });
+  });
+  for (const r of runs) {
+    if (r.attrs.id || r.attrs.hl || r.attrs.ink) tr.addMark(r.from, r.to, type.create(r.attrs));
+    else tr.removeMark(r.from, r.to, type);
+  }
+  return tr.setMeta("suggestConverted", true);
+}
 
 export function authorLabel(attrs) {
   if (!attrs) return "Someone";
