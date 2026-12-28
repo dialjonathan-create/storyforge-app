@@ -453,3 +453,12 @@ test("the toolbar follows the cursor once it rests", async ({ page }) => {
   await page.locator(".ms-page-body p").first().click();
   await expect(page.getByLabel("Paragraph style")).toHaveValue("p");
 });
+
+test("a touch screen keeps no scrolling margin round the cursor (the space bar ran away with one)", async ({ browser }, info) => {
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, hasTouch: true, isMobile: true, viewport: { width: 393, height: 430 } });
+  const page = await context.newPage();
+  await openChapter(page);
+  expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+  expect(await page.locator(".ms-scroll").evaluate((e) => getComputedStyle(e).scrollPaddingTop + getComputedStyle(e).scrollPaddingBottom)).toBe("0px0px");
+  await context.close();
+});
