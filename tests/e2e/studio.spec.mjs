@@ -338,3 +338,24 @@ test("a new draft of a published chapter has its own page: read it, change it, p
   await expect(body(page)).toContainText("He kept this line.");
   await expect(page.locator(".st-binder")).not.toContainText("New draft");
 });
+
+test("writing on a phone: the modes and counts step aside for the text, and come back", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 430 });
+  await page.addInitScript(() => localStorage.setItem("otherwise_studio_prefs", JSON.stringify({ chat: false })));      // as the iOS app does
+  await openChapter(page);
+  await expect(page.locator(".st-footer")).toBeVisible();
+  const before = await page.locator(".ms-scroll").evaluate((e) => e.clientHeight);
+  await page.locator(".ms-page-body p").first().click();
+  await expect(page.locator(".st-footer")).toBeHidden();
+  expect(await page.locator(".ms-scroll").evaluate((e) => e.clientHeight)).toBeGreaterThan(before);
+  await page.locator(".ms-page-body").evaluate((e) => e.blur());
+  await expect(page.locator(".st-footer")).toBeVisible();
+});
+
+test("the toolbar follows the cursor once it rests", async ({ page }) => {
+  await openChapter(page);
+  await page.locator(".ms-page-body h1").click();
+  await expect(page.getByLabel("Paragraph style")).toHaveValue("h1");
+  await page.locator(".ms-page-body p").first().click();
+  await expect(page.getByLabel("Paragraph style")).toHaveValue("p");
+});

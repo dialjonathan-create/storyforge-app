@@ -25,6 +25,7 @@ import PrintDialog from "./PrintDialog.jsx";
 import Binder from "./Binder.jsx";
 
 const CHECKPOINT_EVERY_MS = 60_000;
+const CARET_REST_MS = 180;
 const KEEPALIVE_MS = 10 * 60 * 1000;
 const RANK = { read: 1, suggest: 2, edit: 3, owner: 4 };
 const MODE_LABEL = { editing: "Editing", suggesting: "Suggesting", viewing: "Viewing" };
@@ -60,6 +61,19 @@ function selectionInfo(editor) {
   return { pids, quote };
 }
 
+/** iOS moves the cursor with a long press on the space bar but never scrolls a web editor to follow it, so it stops at
+ *  the last line showing above the keyboard. On a touch screen the page keeps a line of text beyond the cursor. */
+export function followCaret(view, scroller = document.querySelector(".ms-scroll"), touch = window.matchMedia?.("(pointer: coarse)").matches) {
+  if (!touch || !scroller || !view.hasFocus() || !view.state.selection.empty) return;
+  let caret;
+  try { caret = view.coordsAtPos(view.state.selection.head); } catch { return; }      // not laid out yet
+  const box = scroller.getBoundingClientRect();
+  const line = Math.max(24, (caret.bottom - caret.top) * 1.5);
+  if (box.height < line * 4) return;
+  if (caret.bottom > box.bottom - line) scroller.scrollTop += Math.min(line * 2, caret.bottom - box.bottom + line);
+  else if (caret.top < box.top + line) scroller.scrollTop -= Math.min(line * 2, box.top + line - caret.top);
+}
+
 export default function Workspace({ universeId, storyId, chapterNumber, page = chapterNumber, settings, setSettings }) {
   const nav = useNavigate();
   // Who is writing is fixed for this page: a lapsed session must still say whose PIN to ask for.
@@ -87,6 +101,7 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
   const dirtyRef = useRef(false);
   const sessionStart = useRef(null);
   const lastActivity = useRef(Date.now());
+  const caretRest = useRef(null);
   const editorReady = useRef(false);
   modeRef.current = mode;
 
@@ -176,6 +191,8 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
       suggestMode,
     ] : MANUSCRIPT_EXTENSIONS,
     editable: false,
+    // Without this the whole studio redraws on every step of the cursor (see onSelectionUpdate).
+    shouldRerenderOnTransaction: false,
     editorProps: {
       attributes: { class: "ms-page-body", "aria-label": "Manuscript", spellcheck: "true", lang: "en" },
       // Pasted HTML is cleaned to the manuscript schema by ProseMirror's parser; no raw HTML is ever rendered.
@@ -186,11 +203,18 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
         dirtyRef.current = true;
         lastActivity.current = Date.now();
         setSaveState((s) => ({ ...s, state: "unsaved" }));
+      } else if (transaction.getMeta(ySyncPluginKey) && !dirtyRef.current && !sessionStart.current) {
+        // The text arrived after the count began (live sync): it was here before this session.
+        sessionStart.current = countWords(docPlainText(yFragmentToDoc(ydocRef.current.getXmlFragment(FRAGMENT)), "accepted")) || null;
       }
       setTick((t) => t + 1);
     },
     onSelectionUpdate: ({ editor: ed }) => {
-      setTick((t) => t + 1);
+      // On a phone the cursor is dragged with a long press on the space bar, dozens of steps a second. The toolbar
+      // and the word counts catch up when it rests; redrawing them on each step made it lag (2026-12-27).
+      clearTimeout(caretRest.current);
+      caretRest.current = setTimeout(() => setTick((t) => t + 1), CARET_REST_MS);
+      followCaret(ed.view);
       if (settings.typewriter) {
         try {
           const coords = ed.view.coordsAtPos(ed.state.selection.head);
@@ -222,6 +246,8 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
     if (!editor || editor.isDestroyed) return;
     editor.setEditable(Boolean(opened) && canWrite && mode !== "viewing");
   }, [editor, opened, canWrite, mode]);
+
+  useEffect(() => () => clearTimeout(caretRest.current), []);
 
   // "Words this session" counts from what the chapter held once it finished loading.
   useEffect(() => {
@@ -293,7 +319,7 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
   // --- suggestions and Ability's edits -----------------------------------------------------
   const suggestions = useMemo(() => (editor ? listSuggestions(editor.state.doc) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editor, tick]);
+    [editor, editor?.state.doc]);
 
   function resolveAtCursor(action) {
     if (!editor || !canEdit) return;
@@ -372,12 +398,15 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
   };
 
   // --- render ------------------------------------------------------------------------------
-  const json = editor?.getJSON();
-  const words = json ? countWords(docPlainText(json, "accepted")) : 0;
+  // ProseMirror's document is a new object only when the text changes: moving the cursor costs none of this.
+  const pmDoc = editor?.state.doc;
+  const { words, pending } = useMemo(() => {
+    const doc = pmDoc?.toJSON();
+    return { words: doc ? countWords(docPlainText(doc, "accepted")) : 0, pending: doc ? pendingSuggestions(doc) : { total: 0 } };
+  }, [pmDoc]);
   const selectionWords = editor && !editor.state.selection.empty ? countWords(editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, " ")) : 0;
   const sessionWords = sessionStart.current === null ? 0 : Math.max(0, words - sessionStart.current);
   const goal = Number(settings.dailyGoal || 0);
-  const pending = json ? pendingSuggestions(json) : { total: 0 };
   const title = ydocRef.current?.getMap("meta").get("title") || opened?.chapter?.chapterTitle || "";
 
   useEffect(() => {

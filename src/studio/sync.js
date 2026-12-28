@@ -43,6 +43,20 @@ export async function wipeStudioData() {
   } catch { /* no IndexedDB here */ }
 }
 
+/** Other people see where the cursor rests, not every step on the way. Each step told costs the editor another pass
+ *  and the socket a message, which made a cursor dragged on a phone lag. */
+export function restingCursor(awareness, ms = 150) {
+  const set = awareness.setLocalStateField.bind(awareness);
+  let timer = null;
+  awareness.setLocalStateField = (field, value) => {
+    if (field !== "cursor") return set(field, value);
+    clearTimeout(timer);
+    if (value === null) return set(field, value);
+    timer = setTimeout(() => set(field, value), ms);
+    return undefined;
+  };
+}
+
 export class StudioSync {
   /**
    * @param {object} o
@@ -63,6 +77,7 @@ export class StudioSync {
     this.onStatus = onStatus;
     this.onControl = onControl;
     this.awareness = new awarenessProtocol.Awareness(ydoc);
+    restingCursor(this.awareness);
     this.ws = null;
     this.level = null;
     this.ready = false;
@@ -201,6 +216,7 @@ export class StudioSync {
   }
 
   destroy() {
+    this.awareness.setLocalStateField("cursor", null);      // drops a cursor still waiting to be told
     this.closed = true;
     this.pause();
     this.ydoc.off("update", this.onUpdate);
