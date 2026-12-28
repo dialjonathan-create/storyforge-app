@@ -14,7 +14,7 @@ const CH2 = "The deck tilted toward the east.\n\nVerath was a word nobody on boa
 function fresh() {
   return {
     published: { 1: { prose: CH1, title: "The Rail", choices: [{ text: "Ask Sable about Verath" }, { text: "Go below" }, { text: "Climb the mast" }] }, 2: { prose: CH2, title: "East", choices: [] } },
-    checkpoints: {}, versions: [], expired: new Set(), sharing: { familyDefault: "read", people: {} }, options: { directAllowed: false, draftWho: "editors" }, settings: {}, calls: [], levels: { jonathan: "owner", adele: "suggest", keen: "read" },
+    rewrites: {}, checkpoints: {}, versions: [], expired: new Set(), sharing: { familyDefault: "read", people: {} }, options: { directAllowed: false, draftWho: "editors" }, settings: {}, calls: [], levels: { jonathan: "owner", adele: "suggest", keen: "read" },
   };
 }
 let S = fresh();
@@ -62,20 +62,23 @@ async function handleLive(command, a, who) {
 
 function handle(command, a, who) {
   S.calls.push({ command, args: a, who });
-  const n = Number(String(a.docId || "").split(":")[2] || a.chapterNumber || 1);
+  const page = String(String(a.docId || "").split(":")[2] || a.chapterNumber || 1);
+  const n = page.endsWith("~new") ? page : Number(page);   // "2~new": a new draft's own page
+  const chapter = parseInt(page, 10);
   switch (command) {
     case "storyforge.studio.library.v1":
-      return { ok: true, universes: [{ universeId: "meridian-universe", title: "The Meridian Universe", kind: "interactive", stories: [{ storyId: "the-meridian", title: "The Meridian", level: levelOf(who), chapters: Object.entries(S.published).map(([k, v]) => ({ chapterNumber: Number(k), chapterTitle: v.title, status: S.checkpoints[k]?.length ? "draft" : "published", pending: 0 })) }] }] };
+      return { ok: true, universes: [{ universeId: "meridian-universe", title: "The Meridian Universe", kind: "interactive", stories: [{ storyId: "the-meridian", title: "The Meridian", level: levelOf(who), chapters: Object.entries(S.published).map(([k, v]) => ({ chapterNumber: Number(k), chapterTitle: v.title, status: S.checkpoints[k]?.length ? "draft" : "published", pending: 0, ...(S.rewrites[k] ? { rewrite: { page: `${k}~new`, words: 5 } } : {}) })) }] }] };
     case "storyforge.studio.settings.get.v1": return { ok: true, settings: S.settings };
     case "storyforge.studio.settings.set.v1": S.settings = { ...S.settings, ...a }; return { ok: true };
     case "storyforge.studio.ticket.v1": return { ok: true, mode: "local", ticket: null, level: levelOf(who) };
     case "storyforge.studio.doc.open.v1": {
       const lvl = levelOf(who);
       if (lvl === "none") return { status: 403, body: { ok: false, error: "forbidden", message: "That story isn't open to you." } };
-      const pub = S.published[n];
+      const pub = page.endsWith("~new") ? S.rewrites[chapter] : S.published[n];
+      if (!pub && page.endsWith("~new")) return { ok: false, error: "no_draft_waiting", message: `There's no new draft of chapter ${chapter} waiting. Open chapter ${chapter} itself to write in it.` };
       const cps = S.checkpoints[n] || [];
       return { ok: true, docId: a.docId, level: lvl, aiModes: modesFor(lvl), mode: "local", syncUrl: null,
-        chapter: { chapterNumber: n, exists: Boolean(pub), chapterTitle: pub?.title || "", choices: pub?.choices || [] },
+        chapter: { chapterNumber: chapter, exists: Boolean(pub), chapterTitle: pub?.title || "", choices: pub?.choices || [] },
         seed: { markdown: pub?.prose || "", checkpoint: cps.length && cps.at(-1).state ? { state: cps.at(-1).state } : null },
         universe: { universeId: "meridian-universe", title: "The Meridian Universe", kind: "interactive" },
         story: { storyId: "the-meridian", title: "The Meridian", ownerId: "jonathan" }, options: S.options };
@@ -95,9 +98,10 @@ function handle(command, a, who) {
     case "storyforge.studio.publish.v1": {
       if (!["owner", "edit"].includes(levelOf(who))) return { status: 403, body: { ok: false, error: "forbidden", message: "Only an editor can publish." } };
       if ((a.pending || {}).outside) return { ok: false, error: "outside_changes_pending", message: "This chapter was changed outside the studio. Accept or reject those changes first, then publish." };
-      const old = S.published[n];
-      if (old) S.versions.push({ id: `v${S.versions.length + 1}`, n, prose: old.prose, title: old.title, at: new Date().toISOString() });
-      S.published[n] = { ...(old || {}), prose: a.markdown, title: a.chapterTitle || old?.title || "", choices: a.choices || old?.choices || [] };
+      const old = S.published[chapter];
+      delete S.rewrites[page.endsWith("~new") ? chapter : "none"];
+      if (old) S.versions.push({ id: `v${S.versions.length + 1}`, n: chapter, prose: old.prose, title: old.title, at: new Date().toISOString() });
+      S.published[chapter] = { ...(old || {}), prose: a.markdown, title: a.chapterTitle || old?.title || "", choices: a.choices || old?.choices || [] };
       return { ok: true, publishedAt: new Date().toISOString(), versionKept: S.versions.at(-1)?.id };
     }
     case "storyforge.chapter.list.v1": return { ok: true, chapterNumbers: Object.keys(S.published).map(Number) };
@@ -146,6 +150,7 @@ http.createServer((req, res) => {
     const token = String(req.headers.authorization || "").replace(/^Bearer /, "");
     const who = token.startsWith("tok-") ? token.slice(4).split("-")[0] : "";
     if (url.pathname === "/__reset") { S = fresh(); return send(res, 200, { ok: true }); }
+    if (url.pathname === "/__rewrite") { S.rewrites[2] = { prose: "The deck tilted toward the west this time.", title: "West", choices: [] }; return send(res, 200, { ok: true }); }
     if (url.pathname === "/__state") return send(res, 200, { options: S.options, published: S.published, calls: S.calls.slice(-50), checkpoints: Object.fromEntries(Object.entries(S.checkpoints).map(([k, v]) => [k, v.length])) });
     if (url.pathname === "/__expire") { S.expired.add(body.token); return send(res, 200, { ok: true }); }
     if (url.pathname === "/__level") { S.levels[body.user] = body.level; return send(res, 200, { ok: true }); }

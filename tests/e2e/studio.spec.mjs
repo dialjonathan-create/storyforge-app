@@ -313,3 +313,28 @@ test("screenshots of the studio (light, dark, sepia)", async ({ page }) => {
   await page.getByRole("button", { name: "Share" }).click();
   await page.screenshot({ path: path.join(SHOTS, "studio-share.png") });
 });
+
+test("a new draft of a published chapter has its own page: read it, change it, publish it", async ({ page }) => {
+  await page.request.post("/__rewrite");
+  await openChapter(page);
+  const row = page.locator(".st-binder").getByRole("link", { name: /New draft of chapter 2/ });
+  await expect(row).toBeVisible();
+  await expect(page.locator(".st-binder .here")).toHaveCount(1);
+  await row.click();
+  await expect(body(page)).toContainText("toward the west this time");
+  await expect(page.locator(".st-binder .here")).toContainText("New draft");
+  await expect(page.locator(".st-banner")).toContainText("Readers still have the current one");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "rewrite.png") });
+  await page.waitForTimeout(500);
+  await body(page).locator("p").first().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" He kept this line.");
+  expect((await state(page)).published["2"].prose).toContain("toward the east");       // nothing changed for readers
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.locator(".st-banner")).toContainText("Published");
+  expect((await state(page)).published["2"].prose).toBe("The deck tilted toward the west this time. He kept this line.");
+  await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled();
+  await page.locator(".st-banner").getByRole("link", { name: "Open chapter 2" }).click();
+  await expect(body(page)).toContainText("He kept this line.");
+  await expect(page.locator(".st-binder")).not.toContainText("New draft");
+});

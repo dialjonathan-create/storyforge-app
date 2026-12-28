@@ -39,7 +39,8 @@ export default function Binder({ current, expandAll = false }) {
                 {(isOpen || expandAll) && (
                   <ol className="binder-chapters">
                     {st.chapters.map((c) => {
-                      const here = current && current.universeId === u.universeId && current.storyId === st.storyId && Number(current.chapterNumber) === Number(c.chapterNumber);
+                      const here = current && current.universeId === u.universeId && current.storyId === st.storyId && String(current.page) === String(c.chapterNumber);
+                      const onRewrite = c.rewrite && current && current.universeId === u.universeId && current.storyId === st.storyId && String(current.page) === c.rewrite.page;
                       return (
                         <li key={c.chapterNumber}>
                           <Link to={`/studio/${u.universeId}/${st.storyId}/${c.chapterNumber}`} aria-current={here ? "page" : undefined} className={here ? "here" : ""}>
@@ -48,6 +49,13 @@ export default function Binder({ current, expandAll = false }) {
                             {c.status === "draft" && <span className="chip draft" title="Draft changes not yet published">Draft</span>}
                             {c.pending > 0 && <span className="chip" title="Suggestions waiting">{c.pending}</span>}
                           </Link>
+                          {c.rewrite && (
+                            <Link to={`/studio/${u.universeId}/${st.storyId}/${c.rewrite.page}`} aria-label={`New draft of chapter ${c.chapterNumber}`} aria-current={onRewrite ? "page" : undefined} className={onRewrite ? "here" : ""}>
+                              <span className="num" aria-hidden="true">↳</span>
+                              <span className="ttl">New draft</span>
+                              <span className="chip draft" title="Written but not published. Readers still have the current chapter.">New</span>
+                            </Link>
+                          )}
                         </li>
                       );
                     })}

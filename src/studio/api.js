@@ -40,6 +40,9 @@ export function whoAmI() {
   return currentSession()?.userId || "";
 }
 
+
+export const isRewritePage = (page) => /^\d+~new$/.test(String(page || ""));
+
 export const docIdFor = (universeId, storyId, chapter) => `${universeId}:${storyId}:${Number(chapter)}`;
 
 export function parseDocId(docId) {

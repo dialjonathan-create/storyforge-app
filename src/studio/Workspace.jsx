@@ -1,6 +1,6 @@
 // One chapter open in the studio: binder | manuscript | chat (spec §2.1).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import * as Y from "yjs";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { Extension } from "@tiptap/core";
@@ -9,7 +9,7 @@ import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCursor from "@tiptap/extension-collaboration-cursor";
 import { ySyncPluginKey } from "y-prosemirror";
 import { SIGNED_OUT_EVENT, currentSession, isChildProfile } from "../auth.js";
-import { call, whoAmI } from "./api.js";
+import { call, isRewritePage, whoAmI } from "./api.js";
 import { MANUSCRIPT_EXTENSIONS, authorLabel } from "./schema.js";
 import { blockPlainText, countWords, docPlainText, docToMarkdown, markdownToDoc, pendingSuggestions, textHash } from "./manuscriptMarkdown.js";
 import { applyAbilityOps, convertToSuggestion, listSuggestions, resolveSuggestions, suggestionAttrs } from "./suggestions.js";
@@ -60,11 +60,12 @@ function selectionInfo(editor) {
   return { pids, quote };
 }
 
-export default function Workspace({ universeId, storyId, chapterNumber, settings, setSettings }) {
+export default function Workspace({ universeId, storyId, chapterNumber, page = chapterNumber, settings, setSettings }) {
   const nav = useNavigate();
   // Who is writing is fixed for this page: a lapsed session must still say whose PIN to ask for.
   const [me] = useState(() => whoAmI());
-  const docId = `${universeId}:${storyId}:${chapterNumber}`;
+  const docId = `${universeId}:${storyId}:${page}`;
+  const rewrite = isRewritePage(page);
   const [opened, setOpened] = useState(null);
   const [openError, setOpenError] = useState("");
   const [status, setStatus] = useState({ mode: "local", connected: false });
@@ -433,7 +434,7 @@ export default function Workspace({ universeId, storyId, chapterNumber, settings
           <button type="button" className="st-btn ghost" onClick={() => setDrawer("print")}>Print</button>
           <button type="button" className="st-btn ghost" onClick={() => setDrawer("share")}>Share</button>
           {canEdit && (
-            <button type="button" className="st-btn primary" disabled={publishState?.state === "working" || !online} onClick={publish}>
+            <button type="button" className="st-btn primary" disabled={publishState?.state === "working" || !online || (rewrite && publishState?.state === "done")} onClick={publish}>
               {publishState?.state === "working" ? "Publishing…" : "Publish"}
             </button>
           )}
@@ -443,16 +444,24 @@ export default function Workspace({ universeId, storyId, chapterNumber, settings
         </div>
       </header>
 
+      {rewrite && opened && !publishState?.text && (
+        <div className="st-banner" role="note">
+          <span>This is a new draft of chapter {chapterNumber}. Readers still have the current one until you publish this; the current one stays in History.</span>
+          <Link className="st-link" to={`/studio/${universeId}/${storyId}/${chapterNumber}`}>Open the current chapter</Link>
+        </div>
+      )}
       {publishState?.text && (
         <div className={`st-banner ${publishState.state}`} role={publishState.state === "error" ? "alert" : "status"}>
           {publishState.text}
-          <button type="button" className="st-link" onClick={() => setPublishState(null)}>Dismiss</button>
+          {rewrite && publishState.state === "done"
+            ? <Link className="st-link" to={`/studio/${universeId}/${storyId}/${chapterNumber}`}>Open chapter {chapterNumber}</Link>
+            : <button type="button" className="st-link" onClick={() => setPublishState(null)}>Dismiss</button>}
         </div>
       )}
 
       {binderOpen && !settings.focus && (
         <aside className="st-binder" aria-label="Binder">
-          <Binder current={{ universeId, storyId, chapterNumber }} />
+          <Binder current={{ universeId, storyId, page }} />
         </aside>
       )}
 
