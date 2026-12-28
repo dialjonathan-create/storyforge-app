@@ -50,9 +50,9 @@ export default function Binder({ current, expandAll = false }) {
                             {c.pending > 0 && <span className="chip" title="Suggestions waiting">{c.pending}</span>}
                           </Link>
                           {c.rewrite && (
-                            <Link to={`/studio/${u.universeId}/${st.storyId}/${c.rewrite.page}`} aria-current={onRewrite ? "page" : undefined} className={onRewrite ? "here" : ""}>
+                            <Link to={`/studio/${u.universeId}/${st.storyId}/${c.rewrite.page}`} aria-label={`New draft of chapter ${c.chapterNumber}`} aria-current={onRewrite ? "page" : undefined} className={onRewrite ? "here" : ""}>
                               <span className="num" aria-hidden="true">↳</span>
-                              <span className="ttl">New draft of chapter {c.chapterNumber}</span>
+                              <span className="ttl">New draft</span>
                               <span className="chip draft" title="Written but not published. Readers still have the current chapter.">New</span>
                             </Link>
                           )}

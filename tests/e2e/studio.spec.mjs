@@ -322,7 +322,7 @@ test("a new draft of a published chapter has its own page: read it, change it, p
   await expect(page.locator(".st-binder .here")).toHaveCount(1);
   await row.click();
   await expect(body(page)).toContainText("toward the west this time");
-  await expect(page.locator(".st-binder .here")).toContainText("New draft of chapter 2");
+  await expect(page.locator(".st-binder .here")).toContainText("New draft");
   await expect(page.locator(".st-banner")).toContainText("Readers still have the current one");
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "rewrite.png") });
   await page.waitForTimeout(500);
@@ -336,5 +336,5 @@ test("a new draft of a published chapter has its own page: read it, change it, p
   await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled();
   await page.locator(".st-banner").getByRole("link", { name: "Open chapter 2" }).click();
   await expect(body(page)).toContainText("He kept this line.");
-  await expect(page.locator(".st-binder")).not.toContainText("New draft of chapter 2");
+  await expect(page.locator(".st-binder")).not.toContainText("New draft");
 });
