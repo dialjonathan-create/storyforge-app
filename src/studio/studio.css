@@ -281,6 +281,9 @@ del.sg-del.sg-outside { text-decoration-color: var(--outside); }
 .chat-quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--rule); }
 .chat-quick button { font-size: 12px; padding: 4px 9px; border: 1px solid var(--rule); border-radius: 999px; color: var(--ink-2); }
 .chat-quick button:hover:not(:disabled) { border-color: var(--ability); color: var(--ink); }
+.chat-rewriting { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px 0; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
+.chat-rewriting p { margin: 0; flex: 1; min-width: 0; }
+.chat-rewriting q { font-family: var(--book); font-style: italic; color: var(--ink); }
 .chat-input { display: flex; gap: 8px; padding: 10px 12px 12px; align-items: flex-end; }
 .chat-input textarea { flex: 1; resize: none; width: 100%; min-height: 44px; max-height: 160px; }
 
