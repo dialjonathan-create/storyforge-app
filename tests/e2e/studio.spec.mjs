@@ -462,3 +462,24 @@ test("a touch screen keeps no scrolling margin round the cursor (the space bar r
   expect(await page.locator(".ms-scroll").evaluate((e) => getComputedStyle(e).scrollPaddingTop + getComputedStyle(e).scrollPaddingBottom)).toBe("0px0px");
   await context.close();
 });
+
+test("Rewrite… on a phone: the closed chat opens on the passage, and any wording changes it", async ({ browser }, info) => {
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, hasTouch: true, isMobile: true, viewport: { width: 393, height: 700 } });
+  const page = await context.newPage();
+  await openChapter(page);
+  if (await page.locator(".st-side").isVisible()) await page.getByRole("button", { name: "Hide chat" }).click();
+  await expect(page.locator(".st-side")).toBeHidden();
+  await body(page).focus();
+  await selectText(page, "Sable stood at the rail for a very long time, watching the clouds fold over themselves.");
+  await page.locator(".st-bubble").getByRole("button", { name: "Rewrite…" }).tap();
+  await expect(page.locator(".chat-rewriting")).toContainText("Sable stood at the rail");
+  await expect(page.getByLabel("Message to Ability")).toBeFocused();
+  await expect(page.locator(".st-bubble")).toHaveCount(0);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "rewrite-phone.png") });
+  await page.keyboard.type("Take out the part about how long it was");
+  await page.getByRole("button", { name: "Send" }).tap();
+  await expect(page.locator("ins.sg-ins.sg-ability")).toContainText("Sable watched the clouds fold over themselves.");
+  await expect(page.locator(".chat-turn.assistant")).toContainText("1 change added as suggestions");
+  await expect(page.locator(".chat-rewriting")).toHaveCount(0);
+  await context.close();
+});

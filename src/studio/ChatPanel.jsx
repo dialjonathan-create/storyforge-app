@@ -1,6 +1,6 @@
 // The chat bound to the open chapter (spec §6.1): questions answered with chapter
 // citations; "tighten this" and friends land in the text as Ability's suggestions.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { call } from "./api.js";
 
 const QUICK = [
@@ -11,18 +11,16 @@ const QUICK = [
   { label: "Continue from here", command: "continue", length: "paragraph" },
 ];
 
-export default function ChatPanel({ docId, getSelection, getBlocks, onResult, canWrite, aiModes, storyTitle }) {
+export default function ChatPanel({ docId, getSelection, getBlocks, onResult, canWrite, aiModes, storyTitle, rewriting = null, onRewriteEnd }) {
   const [turns, setTurns] = useState([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const logRef = useRef(null);
   const inputRef = useRef(null);
 
-  useEffect(() => {
-    const ask = (e) => { setText(String(e.detail || "")); inputRef.current?.focus(); };
-    window.addEventListener("studio:ask", ask);
-    return () => window.removeEventListener("studio:ask", ask);
-  }, []);
+  // "Rewrite…" on a selection: the passage comes in as a prop, so it is here even when this panel was closed a moment
+  // ago (an event sent while it was opening was lost). A layout effect: an iPhone only lets a tap move the keyboard.
+  useLayoutEffect(() => { if (rewriting) inputRef.current?.focus(); }, [rewriting]);
   useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }); }, [turns]);
 
   const push = (turn) => setTurns((t) => [...t, turn]);
@@ -30,17 +28,26 @@ export default function ChatPanel({ docId, getSelection, getBlocks, onResult, ca
   async function send(message) {
     const m = String(message || "").trim();
     if (!m || busy) return;
-    const selection = getSelection();
+    const selection = rewriting || getSelection();
     push({ role: "user", content: m, quote: selection?.quote || "" });
     setText("");
     setBusy(true);
     try {
+      if (rewriting) {
+        // His words are the change he wants, however he puts them: "take out the slag heap" is not a question.
+        const res = await call("storyforge.studio.ai.run.v1", { docId, command: "rewrite", how: m, selection, mode: "suggest", blocks: getBlocks() });
+        onResult(res);
+        push({ role: "assistant", ...describe(res) });
+        onRewriteEnd?.();
+        return;
+      }
       const history = turns.filter((t) => t.role === "user" || t.role === "assistant").slice(-8).map((t) => ({ role: t.role, content: t.content }));
       const res = await call("storyforge.studio.converse.v1", { docId, message: m, selection, history, blocks: getBlocks() });
       onResult(res);
       push({ role: "assistant", ...describe(res) });
     } catch (error) {
       push({ role: "assistant", content: error.message, error: true });
+      if (rewriting) setText(m);          // still on the passage: send again without typing it again
     } finally {
       setBusy(false);
     }
@@ -81,14 +88,21 @@ export default function ChatPanel({ docId, getSelection, getBlocks, onResult, ca
         ))}
         {busy && <div className="chat-turn assistant pending" role="status">Ability is reading the chapter…</div>}
       </div>
-      {canWrite && aiModes.length > 0 && (
+      {canWrite && aiModes.length > 0 && !rewriting && (
         <div className="chat-quick" aria-label="Quick actions">
           {QUICK.map((q) => <button key={q.command} type="button" disabled={busy} onClick={() => quick(q)}>{q.label}</button>)}
         </div>
       )}
+      {rewriting && (
+        <div className="chat-rewriting">
+          <p>Changing: <q>{rewriting.quote.length > 90 ? `${rewriting.quote.slice(0, 90)}…` : rewriting.quote}</q></p>
+          <button type="button" className="st-link" disabled={busy} onClick={() => { setText(""); onRewriteEnd?.(); }}>Cancel</button>
+        </div>
+      )}
       <form className="chat-input" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <textarea
-          ref={inputRef} rows={2} value={text} aria-label="Message to Ability" placeholder="Ask about the story, or select text and say what to change"
+          ref={inputRef} rows={2} value={text} aria-label="Message to Ability" placeholder={rewriting ? "Say what to change" : "Ask about the story, or select text and say what to change"}
+          maxLength={rewriting ? 300 : undefined}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }}
         />

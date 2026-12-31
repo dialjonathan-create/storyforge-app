@@ -1,5 +1,6 @@
 // One chapter open in the studio: binder | manuscript | chat (spec §2.1).
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import * as Y from "yjs";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -80,6 +81,7 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
   const [signedOut, setSignedOut] = useState(!currentSession());
   const [mode, setMode] = useState("editing");
   const [panel, setPanel] = useState("chat");
+  const [rewriting, setRewriting] = useState(null);     // the passage "Rewrite…" was tapped on
   const [drawer, setDrawer] = useState(null); // history | share | print
   const [findOpen, setFindOpen] = useState(false);
   const [toast, setToast] = useState(null);
@@ -112,6 +114,7 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
     let cancelled = false;
     setOpened(null);
     setOpenError("");
+    setRewriting(null);
     const ydoc = new Y.Doc();
     ydocRef.current = ydoc;
     (async () => {
@@ -540,7 +543,7 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
             {!opened ? <div className="ms-loading" role="status">Opening chapter {chapterNumber}…</div> : <EditorContent editor={editor} />}
             {editor && opened && <SelectionBar editor={editor} allowed={canWrite && mode !== "viewing"} tick={tick}>
               <button type="button" onClick={() => runCommand("rewrite", { how: "tighter" }).catch((e) => setToast({ kind: "warn", text: e.message }))}>Tighten</button>
-                <button type="button" onClick={() => { setChatOpen(true); setPanel("chat"); window.dispatchEvent(new CustomEvent("studio:ask", { detail: "Rewrite this " })); }}>Rewrite…</button>
+                <button type="button" onClick={() => { const passage = selectionInfo(editor); flushSync(() => { setChatOpen(true); setPanel("chat"); setRewriting(passage); }); }}>Rewrite…</button>
                 <button type="button" onClick={() => runCommand("continue", { length: "paragraph" }).catch((e) => setToast({ kind: "warn", text: e.message }))}>Continue</button>
                 <button type="button" onClick={() => runCommand("check_lore").catch((e) => setToast({ kind: "warn", text: e.message }))}>Check lore</button>
                 <button type="button" onClick={() => { addComment(editor, ydocRef.current, me); setPanel("review"); setChatOpen(true); }}>Comment</button>
@@ -564,7 +567,7 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
             <button type="button" role="tab" aria-selected={panel === "review"} onClick={() => setPanel("review")}>Review{pending.total ? ` (${pending.total})` : ""}</button>
           </div>
           {panel === "chat" ? (
-            <ChatPanel docId={docId} getSelection={() => selectionInfo(editor)} getBlocks={blocksForServer} onResult={landResult} canWrite={canWrite} mode={mode} aiModes={opened?.aiModes || []} storyTitle={opened?.story?.title} />
+            <ChatPanel docId={docId} getSelection={() => selectionInfo(editor)} getBlocks={blocksForServer} onResult={landResult} canWrite={canWrite} mode={mode} aiModes={opened?.aiModes || []} storyTitle={opened?.story?.title} rewriting={rewriting} onRewriteEnd={() => setRewriting(null)} />
           ) : (
             <ReviewPanel suggestions={suggestions} ydoc={ydocRef.current} canEdit={canEdit} onResolve={resolve} editor={editor} tick={tick} me={me} />
           )}
