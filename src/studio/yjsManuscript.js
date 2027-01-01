@@ -316,6 +316,19 @@ export function wordDiff(a, b) {
 }
 
 /**
+ * The diff a person reads. An edited sentence is shown word by word; a paragraph that shares less than half its words
+ * with the old one is a different paragraph, shown as the old one crossed out and then the new one. Word by word it
+ * alternated ("Keen By climbed the up third") and nobody could read either.
+ */
+export function rewriteDiff(a, b) {
+  const diff = wordDiff(a, b);
+  const count = (text) => (String(text || "").match(/\S+/g) || []).length;
+  const kept = diff.reduce((n, d) => n + (d.op === "eq" ? count(d.text) : 0), 0);
+  if (kept * 2 >= Math.max(count(a), count(b))) return diff;
+  return [{ op: "del", text: a }, { op: "ins", text: b }].filter((d) => d.text);
+}
+
+/**
  * Bring an outside change to the published chapter into the draft AS SUGGESTIONS
  * authored by its source (spec §3.5): a three-way merge of old published (`oldDoc`),
  * new published (`newDoc`) and the live draft. A block the draft still holds exactly as
@@ -356,7 +369,7 @@ export function applyOutsideChange(ydoc, oldDoc, newDoc, { source = "Changed out
           commented += 1;
         } else {
           // Walk the diff from the end so indexes before stay valid.
-          const diff = wordDiff(op.old, op.new);
+          const diff = rewriteDiff(op.old, op.new);
           const pieces = [];
           let at = 0;
           for (const d of diff) { pieces.push({ ...d, at }); if (d.op !== "ins") at += d.text.length; }
