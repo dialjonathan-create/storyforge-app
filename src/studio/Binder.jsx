@@ -27,17 +27,22 @@ export default function Binder({ current, home = false }) {
       {drafts.length > 0 && (
         <section className="binder-universe binder-recent" aria-label="Recent drafts">
           <h2>Recent drafts</h2>
-          <ol className="binder-chapters">
-            {drafts.map((d) => (
-              <li key={`${d.universeId}/${d.storyId}/${d.page}`}>
-                <Link to={`/studio/${d.universeId}/${d.storyId}/${d.page}`}>
-                  <span className="num">{d.chapterNumber}</span>
-                  <span className="ttl">{d.title}<small>{d.storyTitle}</small></span>
-                  <span className="chip draft">{d.isNew ? "New" : "Draft"}</span>
-                </Link>
-              </li>
-            ))}
-          </ol>
+          {drafts.map((g) => (
+            <div key={`${g.universeId}/${g.storyId}`} className="binder-story" role="group" aria-label={g.storyTitle}>
+              <h3>{g.storyTitle}{g.universeTitle && g.universeTitle !== g.storyTitle && <small>{g.universeTitle}</small>}</h3>
+              <ol className="binder-chapters">
+                {g.drafts.map((d) => (
+                  <li key={d.page}>
+                    <Link to={`/studio/${g.universeId}/${g.storyId}/${d.page}`}>
+                      <span className="num">{d.chapterNumber}</span>
+                      <span className="ttl">{d.title}</span>
+                      <span className="chip draft">{d.isNew ? "New" : "Draft"}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
         </section>
       )}
       {lib.map((u) => (

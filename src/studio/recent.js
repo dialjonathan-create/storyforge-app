@@ -12,21 +12,28 @@ export function byRecent(universes) {
     .sort(newest((u) => Math.max(0, ...u.stories.map(storyTime))));
 }
 
-export const RECENT_DRAFTS = 6;
+export const RECENT_STORIES = 4;
+export const DRAFTS_PER_STORY = 6;
 
-/** Every page with words readers don't have yet, newest first. */
-export function recentDrafts(universes, limit = RECENT_DRAFTS) {
-  const rows = [];
+/** Pages with words readers don't have yet, kept with their story (Jonathan, 2027-01-01: "drafts from the same
+ *  stories/universes together"). The story worked on last comes first; its chapters are in reading order. */
+export function recentDrafts(universes, stories = RECENT_STORIES, perStory = DRAFTS_PER_STORY) {
+  const groups = [];
   for (const u of universes) {
     for (const st of u.stories) {
-      const base = { universeId: u.universeId, storyId: st.storyId, storyTitle: st.title };
+      const drafts = [];
       for (const c of st.chapters) {
         const title = c.chapterTitle || `Chapter ${c.chapterNumber}`;
-        if (c.status === "draft") rows.push({ ...base, chapterNumber: c.chapterNumber, page: String(c.chapterNumber), title, isNew: Boolean(c.unpublished), at: time(c.updatedAt) });
-        if (c.rewrite) rows.push({ ...base, chapterNumber: c.chapterNumber, page: c.rewrite.page, title: c.rewrite.chapterTitle || title, isNew: true, at: time(c.rewrite.createdAt) });
+        if (c.status === "draft") drafts.push({ chapterNumber: c.chapterNumber, page: String(c.chapterNumber), title, isNew: Boolean(c.unpublished), at: time(c.updatedAt) });
+        if (c.rewrite) drafts.push({ chapterNumber: c.chapterNumber, page: c.rewrite.page, title: c.rewrite.chapterTitle || title, isNew: true, at: time(c.rewrite.createdAt) });
       }
+      if (!drafts.length) continue;
+      const newest = (a, b) => b.at - a.at || Number(b.isNew) - Number(a.isNew) || b.chapterNumber - a.chapterNumber;
+      const kept = drafts.sort(newest).slice(0, perStory);
+      groups.push({ universeId: u.universeId, universeTitle: u.title, storyId: st.storyId, storyTitle: st.title,
+        at: kept[0].at, fresh: kept.filter((d) => d.isNew).length, drafts: kept.sort((a, b) => a.chapterNumber - b.chapterNumber) });
     }
   }
-  // Until the server sends dates: chapters nobody has read yet first, later chapters before earlier ones.
-  return rows.sort((a, b) => b.at - a.at || Number(b.isNew) - Number(a.isNew) || b.chapterNumber - a.chapterNumber).slice(0, limit);
+  // Until the server sends dates, the story with the most unread chapters is the likeliest.
+  return groups.sort((a, b) => b.at - a.at || b.fresh - a.fresh).slice(0, stories);
 }
