@@ -509,3 +509,98 @@ test("a newer draft on a phone: the list of changes has its spaces and stays on 
   await expect(body(page)).toContainText("By the third week people had begun to come down and watch, two at a time, and then to argue about what the string was for.");
   await context.close();
 });
+
+test("the studio opens with his recent drafts on top (phone)", async ({ browser }, info) => {
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, hasTouch: true, isMobile: true, viewport: { width: 393, height: 760 } });
+  const page = await context.newPage();
+  await page.route((url) => url.pathname !== "/__state", async (route) => {
+    if (!(route.request().postData() || "").includes("storyforge.studio.library.v1")) return route.fallback();
+    const response = await route.fetch();
+    const json = await response.json();
+    const out = json.result?.universes ? json.result : json;
+    const old = Array.from({ length: 6 }, (_, i) => ({ universeId: `old-${i}`, title: `Older world ${i + 1}`, kind: "interactive", stories: [{ storyId: "s", title: `Older story ${i + 1}`, level: "owner", chapters: [{ chapterNumber: 1, chapterTitle: "Beginning", status: "published", updatedAt: "2026-10-01T00:00:00Z" }] }] }));
+    old[0].stories.push({ ...old[0].stories[0], storyId: "s2", title: "Second story" });
+    const book = { universeId: "last-world", title: "Last World", kind: "manuscript", stories: [{ storyId: "book", title: "The Book", level: "owner", chapters: [
+      { chapterNumber: 7, chapterTitle: "Published One", status: "published", updatedAt: "2027-01-01T11:00:00Z" },
+      { chapterNumber: 8, chapterTitle: "The Eighth", status: "draft", unpublished: true, updatedAt: "2027-01-01T18:00:00Z" },
+      { chapterNumber: 9, chapterTitle: "The Ninth", status: "draft", unpublished: true, updatedAt: "2027-01-01T19:00:00Z" }] }] };
+    out.universes = [...old, book];
+    await route.fulfill({ response, json });
+  });
+  await as(page, "jonathan");
+  await page.goto("/studio");
+  const recent = page.getByRole("region", { name: "Recent drafts" });
+  await expect(recent.getByRole("link")).toHaveText([/The Ninth/, /The Eighth/]);
+  await expect(recent.getByRole("link").first()).toBeInViewport();
+  await expect(page.locator(".binder-universe h2").nth(1)).toContainText("Last World");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "recent-phone.png") });
+  // Worlds are closed until he opens one; a world with one story opens straight to its chapters.
+  const links = page.getByRole("link", { name: /Published One|Beginning/ });
+  await expect(links).toHaveCount(0);
+  const world = page.getByRole("button", { name: /Last World/ });
+  await expect(world).toHaveAttribute("aria-expanded", "false");
+  await world.tap();
+  await expect(page.getByRole("link", { name: /Published One/ })).toBeVisible();
+  await world.tap();
+  await expect(links).toHaveCount(0);
+  await page.getByRole("button", { name: "Older world 1" }).tap();
+  await expect(page.getByRole("button", { name: "Older story 1" })).toBeVisible();
+  await expect(links).toHaveCount(0);
+  await page.getByRole("button", { name: "Second story" }).tap();
+  await expect(links).toHaveCount(1);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "worlds-open-phone.png") });
+  await recent.getByRole("link").first().tap();
+  await expect(page).toHaveURL(/last-world\/book\/9$/);
+  await context.close();
+});
+
+test("the phone drops the page: he comes back to the same paragraph", async ({ browser }, info) => {
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, hasTouch: true, isMobile: true, viewport: { width: 393, height: 760 } });
+  const page = await context.newPage();
+  const prose = Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1}. The string ran the length of the row and nobody could say what it was for, though most of them had a view.`).join("\n\n");
+  await page.route((url) => url.pathname !== "/__state", async (route) => {
+    if (!(route.request().postData() || "").includes("storyforge.studio.doc.open.v1")) return route.fallback();
+    const response = await route.fetch();
+    const json = await response.json();
+    (json.result?.seed ? json.result : json).seed = { markdown: prose, checkpoint: null };
+    await route.fulfill({ response, json });
+  });
+  await as(page, "jonathan");
+  await page.goto(CH1);
+  await expect(body(page)).toContainText("Paragraph 80.");
+  await page.waitForTimeout(700);
+  const topOfScreen = () => page.evaluate(() => {
+    const box = document.querySelector(".ms-scroll").getBoundingClientRect();
+    const p = [...document.querySelectorAll(".ms-page-body > *")].find((e) => e.getBoundingClientRect().bottom > box.top + 1);
+    return { text: p.textContent.slice(0, 14), top: Math.round(p.getBoundingClientRect().top - box.top) };
+  });
+  await page.evaluate(() => { const s = document.querySelector(".ms-scroll"); s.scrollTop = [...document.querySelectorAll(".ms-page-body > *")][41].getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop + 30; });
+  const before = await topOfScreen();
+  expect(before.text).toContain("Paragraph 42");
+  await page.waitForTimeout(600);
+  const back = async () => {
+    await expect(body(page)).toContainText("Paragraph 80.");
+    await expect.poll(async () => (await topOfScreen()).text).toBe(before.text);
+    await page.waitForTimeout(1000);
+    const now = await topOfScreen();
+    expect(now.text).toBe(before.text);
+    expect(Math.abs(now.top - before.top)).toBeLessThanOrEqual(3);
+  };
+  await page.reload();
+  await back();
+
+  // His sign-in ran out while the phone was down: the PIN, on this page, then the same paragraph.
+  await page.evaluate(() => localStorage.removeItem("otherwise_session"));
+  await page.reload();
+  await expect(page.getByRole("dialog", { name: "Welcome back, Jonathan" })).toBeVisible();
+  await page.getByLabel("PIN").fill("2468");
+  await page.getByRole("button", { name: "Keep writing" }).click();
+  await back();
+
+  // The Home Screen app starts at the front door.
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/studio\/meridian-universe\/the-meridian\/1$/);
+  await back();
+  await context.close();
+});

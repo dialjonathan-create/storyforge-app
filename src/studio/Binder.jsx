@@ -2,17 +2,18 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { call } from "./api.js";
+import { byRecent, recentDrafts } from "./recent.js";
 
 let cache = null;
 
-export default function Binder({ current, expandAll = false }) {
+export default function Binder({ current, home = false }) {
   const nav = useNavigate();
   const [lib, setLib] = useState(cache);
   const [error, setError] = useState("");
-  const [open, setOpen] = useState(() => new Set(current ? [`${current.universeId}/${current.storyId}`] : []));
+  const [open, setOpen] = useState(() => new Set(current ? [current.universeId, `${current.universeId}/${current.storyId}`] : []));
 
   useEffect(() => {
-    call("storyforge.studio.library.v1", {}).then((res) => { cache = res.universes || []; setLib(cache); }).catch((e) => setError(e.message));
+    call("storyforge.studio.library.v1", {}).then((res) => { cache = byRecent(res.universes || []); setLib(cache); }).catch((e) => setError(e.message));
   }, []);
 
   if (error) return <p className="st-error" role="alert">{error}</p>;
@@ -20,23 +21,45 @@ export default function Binder({ current, expandAll = false }) {
   if (!lib.length) return <p className="muted binder-pad">No stories are open to you in the studio yet.</p>;
 
   const toggle = (key) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  const drafts = home ? recentDrafts(lib) : [];
   return (
     <nav className="binder" aria-label="Stories and chapters">
+      {drafts.length > 0 && (
+        <section className="binder-universe binder-recent" aria-label="Recent drafts">
+          <h2>Recent drafts</h2>
+          <ol className="binder-chapters">
+            {drafts.map((d) => (
+              <li key={`${d.universeId}/${d.storyId}/${d.page}`}>
+                <Link to={`/studio/${d.universeId}/${d.storyId}/${d.page}`}>
+                  <span className="num">{d.chapterNumber}</span>
+                  <span className="ttl">{d.title}<small>{d.storyTitle}</small></span>
+                  <span className="chip draft">{d.isNew ? "New" : "Draft"}</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       {lib.map((u) => (
         <div key={u.universeId} className="binder-universe">
-          <h2>{u.title}{u.kind === "manuscript" && <span className="tag">Manuscript</span>}</h2>
-          {u.stories.map((st) => {
+          <h2>
+            <button type="button" className="binder-universe-btn" aria-expanded={open.has(u.universeId)} onClick={() => toggle(u.universeId)}>
+              <span className="caret" aria-hidden="true">{open.has(u.universeId) ? "▾" : "▸"}</span>{u.title}
+              {u.kind === "manuscript" && <span className="tag">Manuscript</span>}
+            </button>
+          </h2>
+          {open.has(u.universeId) && u.stories.map((st) => {
             const key = `${u.universeId}/${st.storyId}`;
-            const isOpen = open.has(key);
+            // A world with one story has nothing to choose between: its chapters are what he opened it for.
+            const only = u.stories.length === 1;
+            const isOpen = only ? !open.has(`-${key}`) : open.has(key);
             const next = (st.chapters.at(-1)?.chapterNumber || 0) + 1;
             return (
               <div key={st.storyId} className="binder-story">
-                {expandAll ? <h3 className="binder-story-btn">{st.title}</h3> : (
-                  <button type="button" className="binder-story-btn" aria-expanded={isOpen} onClick={() => toggle(key)}>
-                    <span className="caret" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>{st.title}
-                  </button>
-                )}
-                {(isOpen || expandAll) && (
+                <button type="button" className="binder-story-btn" aria-expanded={isOpen} onClick={() => toggle(only ? `-${key}` : key)}>
+                  <span className="caret" aria-hidden="true">{isOpen ? "▾" : "▸"}</span>{st.title}
+                </button>
+                {isOpen && (
                   <ol className="binder-chapters">
                     {st.chapters.map((c) => {
                       const here = current && current.universeId === u.universeId && current.storyId === st.storyId && String(current.page) === String(c.chapterNumber);

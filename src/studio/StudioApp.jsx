@@ -6,6 +6,7 @@ import { currentSession } from "../auth.js";
 import { call, isRewritePage } from "./api.js";
 import Workspace from "./Workspace.jsx";
 import Binder from "./Binder.jsx";
+import { lastWriter } from "./place.js";
 import PrintView from "./PrintView.jsx";
 import PinResume from "./PinResume.jsx";
 
@@ -57,7 +58,7 @@ function StudioHome() {
         <h1>Writing studio</h1>
         <p>Pick a chapter to write in. Changes stay in the draft until you publish them.</p>
       </header>
-      <div className="home-binder">{who ? <Binder expandAll /> : null}</div>
+      <div className="home-binder">{who ? <Binder home /> : null}</div>
     </div>
   );
 }
@@ -74,7 +75,7 @@ export default function StudioApp() {
       <div className="studio-narrow" role="note">
         The studio is made for a computer. On this screen you can read the draft; open it on a laptop to write.
       </div>
-      {!session ? <PinResume userId="" onResumed={() => window.location.reload()} standalone /> : (
+      {!session ? <PinResume userId={lastWriter()} onResumed={() => window.location.reload()} standalone /> : (
         <Routes>
           <Route index element={<StudioHome />} />
           <Route path="print" element={<PrintView />} />

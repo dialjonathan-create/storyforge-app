@@ -24,6 +24,7 @@ import PinResume from "./PinResume.jsx";
 import FindBar from "./FindBar.jsx";
 import PrintDialog from "./PrintDialog.jsx";
 import Binder from "./Binder.jsx";
+import { enterChapter, findSpot, goToSpot, leaveChapter, readSpot, savedSpot, saveSpot } from "./place.js";
 
 const CHECKPOINT_EVERY_MS = 60_000;
 const CARET_REST_MS = 180;
@@ -68,6 +69,10 @@ function savedTextSize(fallback) {
   const n = Number(prefs().textSize) || Number(fallback) || 3;
   return Math.max(1, Math.min(TEXT_SIZES, Math.round(n)));
 }
+
+const SPOT_HOLD_MS = 800;           // keep him on the paragraph while fonts and the toolbar settle
+const SPOT_BY_NUMBER_MS = 2500;     // its words changed: the paragraph with the same number will do
+const SPOT_GIVE_UP_MS = 12000;
 
 export default function Workspace({ universeId, storyId, chapterNumber, page = chapterNumber, settings, setSettings }) {
   const nav = useNavigate();
@@ -188,6 +193,53 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
     const wanted = above ? a.boxTop - (above / (a.height || 1)) * now.height : a.top;
     scroller.scrollTop += now.top - wanted;
   }, [textSize]);
+
+  // --- his place in the chapter ---------------------------------------------------------
+  useEffect(() => {
+    enterChapter(me, `/studio/${universeId}/${storyId}/${page}`);
+    return leaveChapter;
+  }, [me, universeId, storyId, page]);
+
+  // A phone drops a page it hasn't shown for a while and loads it again from the top. Go back to the paragraph he was
+  // on once the text is here (in live mode it arrives after the page), unless he has already started moving.
+  useEffect(() => {
+    const scroller = document.querySelector(".ms-scroll");
+    if (!opened || !scroller) return undefined;
+    const blocks = () => [...document.querySelectorAll(".ms-page-body > *")];
+    const spot = savedSpot(me, docId);
+    const started = Date.now();
+    let restoring = Boolean(spot), foundAt = 0, saving = null;
+    const settle = setInterval(() => {
+      if (!restoring) return clearInterval(settle);
+      const waited = Date.now() - started;
+      const all = blocks();
+      const i = findSpot(all, spot, waited > SPOT_BY_NUMBER_MS);
+      if (i >= 0) {
+        foundAt = foundAt || Date.now();
+        goToSpot(scroller, all[i], spot);
+      }
+      // Held a moment after it is found: the book font lands late and moves every line.
+      if ((foundAt && Date.now() - foundAt > SPOT_HOLD_MS) || waited > SPOT_GIVE_UP_MS) restoring = false;
+      return undefined;
+    }, 100);
+    const moved = () => { restoring = false; };
+    const save = () => { clearTimeout(saving); saving = null; if (!restoring && blocks().length) saveSpot(me, docId, readSpot(scroller, blocks())); };
+    const scrolled = () => { if (!restoring && !saving) saving = setTimeout(save, 400); };
+    const hidden = () => { if (document.visibilityState === "hidden") save(); };
+    const TOUCHES = ["pointerdown", "touchstart", "wheel", "keydown"];
+    TOUCHES.forEach((t) => scroller.addEventListener(t, moved, { passive: true }));
+    scroller.addEventListener("scroll", scrolled, { passive: true });
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("pagehide", save);
+    return () => {
+      if (saving) save();
+      clearInterval(settle);
+      TOUCHES.forEach((t) => scroller.removeEventListener(t, moved));
+      scroller.removeEventListener("scroll", scrolled);
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("pagehide", save);
+    };
+  }, [opened, me, docId]);
 
   // On a phone the title bar steps aside while writing. Keep the text where it was on the screen when that happens.
   useEffect(() => {

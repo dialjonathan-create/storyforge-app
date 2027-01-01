@@ -13,6 +13,7 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { IndexeddbPersistence } from "y-indexeddb";
+import { forgetPlace } from "./place.js";
 
 const MSG_SYNC = 0;
 const MSG_AWARENESS = 1;
@@ -34,6 +35,7 @@ export async function claimStudioData(userId) {
 }
 
 export async function wipeStudioData() {
+  forgetPlace();
   try {
     const dbs = (await indexedDB.databases?.()) || [];
     await Promise.all(dbs.filter((d) => d.name && d.name.startsWith(`${DB_PREFIX}:`)).map((d) => new Promise((res) => {

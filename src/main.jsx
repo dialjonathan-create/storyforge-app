@@ -7,6 +7,7 @@ import NarrationPanel from "./NarrationPanel";
 import { fetchVoices } from "./kokoro";
 import StoryMap, { mappablePlaces } from "./StoryMap";
 import { configureAuth, currentSession, hasSessionFor, installSessionFetch, isChildProfile, readerKey, signedOutMessage, SIGNED_OUT_EVENT, takeSignedOutReason } from "./auth";
+import { leaveChapter, placeToReturnTo } from "./studio/place.js";
 import { SignInSheet } from "./SignIn";
 import {
   checkWatches, chapterWatches, clearNewChapter, continueLine, continueReading, forgetProgressFor, NEW_CHAPTER_EVENT,
@@ -585,7 +586,7 @@ export function ReaderPicker() {
     if (next.length === 1) localStorage.setItem("storyforge_default_reader", next[0]);
     else localStorage.removeItem("storyforge_default_reader");
     setActiveReaders(next);
-    nav("/universes");
+    nav(placeToReturnTo(next[0]) || "/universes");
   }
 
   return (
@@ -643,6 +644,11 @@ export function ReaderPicker() {
 function Home() {
   const { activeReaders } = useApp();
   const defaultReader = localStorage.getItem("storyforge_default_reader");
+  // The Home Screen app always starts here. If the phone closed it with a chapter open in the studio, go back to it.
+  const installed = navigator.standalone === true || window.matchMedia?.("(display-mode: standalone)").matches;
+  const who = currentSession()?.userId;
+  const place = installed && hasSessionFor(who) ? placeToReturnTo(who) : null;
+  if (place) return <Navigate to={place} replace />;
   if (defaultReader && activeReaders.length === 1 && hasSessionFor(activeReaders[0])) {
     return <Navigate to="/universes" replace />;
   }
@@ -669,6 +675,7 @@ function SessionWatcher() {
   }, [nav]);
   useEffect(() => {
     if (location.pathname === "/" || location.pathname.startsWith("/studio")) return;
+    leaveChapter();
     const session = currentSession();
     const who = [...(activeReaders || [])].sort()[0];
     if (!session || !who || session.userId !== who) nav("/", { replace: true });

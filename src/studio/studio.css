@@ -139,6 +139,7 @@
 .binder-pad { padding: 16px; }
 .binder-universe h2 { font-size: 12px; color: var(--ink-2); font-weight: 600; padding: 10px 8px 4px; display: flex; gap: 6px; align-items: center; }
 .tag { font-size: 11px; font-weight: 500; padding: 1px 6px; border-radius: 999px; background: var(--brass-soft); color: var(--brass); }
+.binder-universe-btn { display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; padding: 6px 0; min-height: 32px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; }
 .binder-story-btn { display: flex; gap: 6px; width: 100%; text-align: left; padding: 6px 8px; border-radius: 6px; font-weight: 600; }
 .binder-story-btn:hover { background: var(--brass-soft); }
 .caret { width: 12px; color: var(--ink-2); }
@@ -491,8 +492,14 @@ del.sg-del.sg-outside { text-decoration-color: var(--outside); }
 .studio .home-binder { background: transparent; border: 0; }
 .studio .home-binder .binder { display: grid; gap: 16px; padding: 0; }
 .studio .home-binder .binder-universe { background: color-mix(in srgb, var(--chrome) 92%, transparent); border: 1px solid var(--rule); border-radius: 14px; padding: 8px 14px 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.12); }
+.studio .home-binder .binder-universe-btn { min-height: 44px; }
+.studio .home-binder .binder-universe:not(.binder-recent) { padding: 2px 14px; }
+.studio .home-binder .binder-universe:not(.binder-recent) h2 { padding: 0 8px; }
+.studio .home-binder .binder { gap: 10px; }
 .studio .home-binder .binder-chapters { columns: 2 16rem; column-gap: 18px; }
 .studio .home-binder .binder-chapters li { break-inside: avoid; }
+.studio .home-binder .binder-recent .binder-chapters { columns: auto; }
+.studio .binder-recent .ttl small { display: block; font: 400 13px/1.3 var(--ui); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
 
 /* empty / error states: a card, not a bare page */
 .studio .studio-empty { margin: 14vh auto; padding: 36px 40px; max-width: 520px; text-align: center; background: color-mix(in srgb, var(--chrome) 94%, transparent); border: 1px solid var(--rule); border-radius: 16px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.2); }
