@@ -509,3 +509,31 @@ test("a newer draft on a phone: the list of changes has its spaces and stays on 
   await expect(body(page)).toContainText("By the third week people had begun to come down and watch, two at a time, and then to argue about what the string was for.");
   await context.close();
 });
+
+test("the studio opens with his recent drafts on top (phone)", async ({ browser }, info) => {
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, hasTouch: true, isMobile: true, viewport: { width: 393, height: 760 } });
+  const page = await context.newPage();
+  await page.route((url) => url.pathname !== "/__state", async (route) => {
+    if (!(route.request().postData() || "").includes("storyforge.studio.library.v1")) return route.fallback();
+    const response = await route.fetch();
+    const json = await response.json();
+    const out = json.result?.universes ? json.result : json;
+    const old = Array.from({ length: 6 }, (_, i) => ({ universeId: `old-${i}`, title: `Older world ${i + 1}`, kind: "interactive", stories: [{ storyId: "s", title: `Older story ${i + 1}`, level: "owner", chapters: [{ chapterNumber: 1, chapterTitle: "Beginning", status: "published", updatedAt: "2026-10-01T00:00:00Z" }] }] }));
+    const book = { universeId: "last-world", title: "Last World", kind: "manuscript", stories: [{ storyId: "book", title: "The Book", level: "owner", chapters: [
+      { chapterNumber: 7, chapterTitle: "Published One", status: "published", updatedAt: "2027-01-01T11:00:00Z" },
+      { chapterNumber: 8, chapterTitle: "The Eighth", status: "draft", unpublished: true, updatedAt: "2027-01-01T18:00:00Z" },
+      { chapterNumber: 9, chapterTitle: "The Ninth", status: "draft", unpublished: true, updatedAt: "2027-01-01T19:00:00Z" }] }] };
+    out.universes = [...old, book];
+    await route.fulfill({ response, json });
+  });
+  await as(page, "jonathan");
+  await page.goto("/studio");
+  const recent = page.getByRole("region", { name: "Recent drafts" });
+  await expect(recent.getByRole("link")).toHaveText([/The Ninth/, /The Eighth/]);
+  await expect(recent.getByRole("link").first()).toBeInViewport();
+  await expect(page.locator(".binder-universe h2").nth(1)).toContainText("Last World");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "recent-phone.png") });
+  await recent.getByRole("link").first().tap();
+  await expect(page).toHaveURL(/last-world\/book\/9$/);
+  await context.close();
+});

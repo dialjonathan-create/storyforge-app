@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { call } from "./api.js";
+import { byRecent, recentDrafts } from "./recent.js";
 
 let cache = null;
 
@@ -12,7 +13,7 @@ export default function Binder({ current, expandAll = false }) {
   const [open, setOpen] = useState(() => new Set(current ? [`${current.universeId}/${current.storyId}`] : []));
 
   useEffect(() => {
-    call("storyforge.studio.library.v1", {}).then((res) => { cache = res.universes || []; setLib(cache); }).catch((e) => setError(e.message));
+    call("storyforge.studio.library.v1", {}).then((res) => { cache = byRecent(res.universes || []); setLib(cache); }).catch((e) => setError(e.message));
   }, []);
 
   if (error) return <p className="st-error" role="alert">{error}</p>;
@@ -20,8 +21,25 @@ export default function Binder({ current, expandAll = false }) {
   if (!lib.length) return <p className="muted binder-pad">No stories are open to you in the studio yet.</p>;
 
   const toggle = (key) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  const drafts = expandAll ? recentDrafts(lib) : [];
   return (
     <nav className="binder" aria-label="Stories and chapters">
+      {drafts.length > 0 && (
+        <section className="binder-universe binder-recent" aria-label="Recent drafts">
+          <h2>Recent drafts</h2>
+          <ol className="binder-chapters">
+            {drafts.map((d) => (
+              <li key={`${d.universeId}/${d.storyId}/${d.page}`}>
+                <Link to={`/studio/${d.universeId}/${d.storyId}/${d.page}`}>
+                  <span className="num">{d.chapterNumber}</span>
+                  <span className="ttl">{d.title}<small>{d.storyTitle}</small></span>
+                  <span className="chip draft">{d.isNew ? "New" : "Draft"}</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       {lib.map((u) => (
         <div key={u.universeId} className="binder-universe">
           <h2>{u.title}{u.kind === "manuscript" && <span className="tag">Manuscript</span>}</h2>
