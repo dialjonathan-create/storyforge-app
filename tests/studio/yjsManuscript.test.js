@@ -9,7 +9,7 @@ import { prosemirrorJSONToYDoc, yXmlFragmentToProsemirrorJSON } from "y-prosemir
 import { MANUSCRIPT_EXTENSIONS } from "../../src/studio/schema.js";
 import { blockPlainText, docToMarkdown, markdownToDoc } from "../../src/studio/manuscriptMarkdown.js";
 import { listSuggestions, resolveSuggestions } from "../../src/studio/suggestions.js";
-import { applyOpsToYDoc, applyOutsideChange, FRAGMENT, writeDocToFragment, yFragmentToDoc } from "../../src/studio/yjsManuscript.js";
+import { applyOpsToYDoc, applyOutsideChange, FRAGMENT, rewriteDiff, writeDocToFragment, yFragmentToDoc } from "../../src/studio/yjsManuscript.js";
 
 const schema = getSchema(MANUSCRIPT_EXTENSIONS);
 const PROSE = "# Chapter 12\n\nSable stood at the rail for a very long time.<!-- pause --> The sea was *grey*.\n\n* * *\n\n“Verath,” she said. **Nobody** answered.";
@@ -108,5 +108,28 @@ describe("outside changes arrive as suggestions", () => {
     const out = listSuggestions(state.doc);
     expect(out.every((s) => s.attrs.authorKind === "outside")).toBe(true);
     expect(docToMarkdown(state.doc.toJSON(), { view: "accepted" })).toBe("The sea was silver.\n\nSable waited and waited.\n\nThe end.");
+  });
+});
+
+describe("a rewritten paragraph is readable (2027-01-01)", () => {
+  const show = (a, b) => rewriteDiff(a, b).map((d) => `${{ eq: "", del: "-", ins: "+" }[d.op]}${d.text}`);
+
+  it("an edited sentence is still marked word by word", () => {
+    expect(show("The sea was very calm.", "The sea was very grey.")).toEqual(["The sea was very ", "-calm.", "+grey."]);
+  });
+  it("a different paragraph is the old one, then the new one", () => {
+    expect(show("Keen climbed up beside her.", "By the third week people came.")).toEqual(["-Keen climbed up beside her.", "+By the third week people came."]);
+  });
+  it("accepting gives the new paragraph and rejecting the old one", () => {
+    const before = "Keen climbed up beside her.\n\nNobody answered.";
+    const after = "By the third week people came.\n\nA new one.\n\nNobody answered.";
+    for (const [action, want] of [["accept", after], ["reject", before]]) {
+      const ydoc = new Y.Doc();
+      writeDocToFragment(ydoc.getXmlFragment(FRAGMENT), markdownToDoc(before));
+      applyOutsideChange(ydoc, markdownToDoc(before), markdownToDoc(after), { plain: blockPlainText });
+      const s = editorView(ydoc);
+      const done = s.apply(resolveSuggestions(s, listSuggestions(s.doc).map((x) => x.id), action));
+      expect(docToMarkdown(done.doc.toJSON())).toBe(want);
+    }
   });
 });
