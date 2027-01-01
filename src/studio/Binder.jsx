@@ -2,11 +2,11 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { call } from "./api.js";
-import { byRecent, recentDrafts } from "./recent.js";
+import { byRecent, recentDrafts, splitHidden } from "./recent.js";
 
 let cache = null;
 
-export default function Binder({ current, home = false }) {
+export default function Binder({ current, home = false, settings = {}, setSettings }) {
   const nav = useNavigate();
   const [lib, setLib] = useState(cache);
   const [error, setError] = useState("");
@@ -21,7 +21,9 @@ export default function Binder({ current, home = false }) {
   if (!lib.length) return <p className="muted binder-pad">No stories are open to you in the studio yet.</p>;
 
   const toggle = (key) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
-  const drafts = home ? recentDrafts(lib) : [];
+  const { shown, hidden } = splitHidden(lib, settings.hiddenWorlds, current?.universeId);
+  const hide = (id, away) => setSettings({ ...settings, hiddenWorlds: [...(settings.hiddenWorlds || []).filter((x) => x !== id), ...(away ? [id] : [])] });
+  const drafts = home ? recentDrafts(shown) : [];
   return (
     <nav className="binder" aria-label="Stories and chapters">
       {drafts.length > 0 && (
@@ -45,7 +47,7 @@ export default function Binder({ current, home = false }) {
           ))}
         </section>
       )}
-      {lib.map((u) => (
+      {shown.map((u) => (
         <div key={u.universeId} className="binder-universe">
           <h2>
             <button type="button" className="binder-universe-btn" aria-expanded={open.has(u.universeId)} onClick={() => toggle(u.universeId)}>
@@ -95,8 +97,19 @@ export default function Binder({ current, home = false }) {
               </div>
             );
           })}
+          {home && setSettings && open.has(u.universeId) && (
+            <button type="button" className="binder-hide" onClick={() => hide(u.universeId, true)}>Hide from my studio</button>
+          )}
         </div>
       ))}
+      {home && setSettings && hidden.length > 0 && (
+        <div className="binder-hidden">
+          <button type="button" className="binder-hide" aria-expanded={open.has("hidden")} onClick={() => toggle("hidden")}>{open.has("hidden") ? "▾" : "▸"} Hidden from my studio ({hidden.length})</button>
+          {open.has("hidden") && hidden.map((u) => (
+            <p key={u.universeId}>{u.title}<button type="button" className="binder-hide" aria-label={`Show ${u.title}`} onClick={() => hide(u.universeId, false)}>Show</button></p>
+          ))}
+        </div>
+      )}
     </nav>
   );
 }

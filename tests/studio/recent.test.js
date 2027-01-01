@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byRecent, recentDrafts } from "../../src/studio/recent.js";
+import { byRecent, recentDrafts, splitHidden } from "../../src/studio/recent.js";
 
 const story = (storyId, chapters) => ({ storyId, title: storyId, chapters });
 const lib = [
@@ -31,6 +31,13 @@ describe("the studio opens on what he worked on last", () => {
     expect(shape(recentDrafts(mixed))).toEqual(["threshold:8,9", "between:5", "a:1"]);
     expect(shape(recentDrafts(mixed, 1))).toEqual(["threshold:8,9"]);
     expect(shape(recentDrafts(mixed, 1, 1))).toEqual(["threshold:9"]);
+  });
+  it("leaves out worlds he hid, but never the one he has open", () => {
+    const ids = (us) => us.map((u) => u.universeId);
+    expect(ids(splitHidden(lib, ["old", "new"]).shown)).toEqual(["undated"]);
+    expect(ids(splitHidden(lib, ["old", "new"]).hidden)).toEqual(["old", "new"]);
+    expect(ids(splitHidden(lib, ["old", "new"], "new").shown)).toEqual(["undated", "new"]);
+    expect(splitHidden(lib, undefined).hidden).toEqual([]);
   });
   it("links a new draft of a published chapter to its own page", () => {
     const u = [{ universeId: "u", stories: [story("s", [{ chapterNumber: 2, status: "published", rewrite: { page: "2~new", createdAt: "2027-01-01T00:00:00Z" } }])] }];

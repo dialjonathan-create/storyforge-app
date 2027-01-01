@@ -582,7 +582,7 @@ export default function Workspace({ universeId, storyId, chapterNumber, page = c
 
       {binderOpen && !settings.focus && (
         <aside className="st-binder" aria-label="Binder">
-          <Binder current={{ universeId, storyId, page }} />
+          <Binder current={{ universeId, storyId, page }} settings={settings} />
         </aside>
       )}
 

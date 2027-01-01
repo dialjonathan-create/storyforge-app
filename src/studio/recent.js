@@ -12,6 +12,14 @@ export function byRecent(universes) {
     .sort(newest((u) => Math.max(0, ...u.stories.map(storyTime))));
 }
 
+/** His own pick of which worlds his studio shows (2027-01-01: "only shows what you're actually writing"). Reading is not
+ *  touched. The world of the page that is open always shows. */
+export function splitHidden(universes, hiddenIds, currentId = "") {
+  const hidden = new Set(Array.isArray(hiddenIds) ? hiddenIds : []);
+  const away = (u) => hidden.has(u.universeId) && u.universeId !== currentId;
+  return { shown: universes.filter((u) => !away(u)), hidden: universes.filter(away) };
+}
+
 export const RECENT_STORIES = 4;
 export const DRAFTS_PER_STORY = 6;
 

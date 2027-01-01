@@ -499,6 +499,9 @@ del.sg-del.sg-outside { text-decoration-color: var(--outside); }
 .studio .home-binder .binder-chapters { columns: 2 16rem; column-gap: 18px; }
 .studio .home-binder .binder-chapters li { break-inside: avoid; }
 .studio .home-binder .binder-recent .binder-chapters { columns: auto; }
+.studio .binder-hide { font: 400 14px/1.3 var(--ui); color: var(--ink-2); min-height: 44px; padding: 6px 8px; }
+.studio .binder-hide:hover { color: var(--ink); }
+.studio .binder-hidden p { display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 0 8px; color: var(--ink); }
 .studio .binder-recent h3 { font: 600 17px/1.3 var(--book); padding: 8px 8px 2px; }
 .studio .binder-recent h3 small { display: block; font: 400 13px/1.3 var(--ui); color: var(--ink-2); }
 

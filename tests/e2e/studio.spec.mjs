@@ -551,6 +551,18 @@ test("the studio opens with his recent drafts on top (phone)", async ({ browser 
   await page.getByRole("button", { name: "Second story" }).tap();
   await expect(links).toHaveCount(1);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "worlds-open-phone.png") });
+  // A world he isn't writing in leaves his studio, drafts and all, stays gone after a reload, and comes back.
+  await page.getByRole("button", { name: "Older world 6" }).tap();
+  await page.locator(".binder-universe", { hasText: "Older world 6" }).last().getByRole("button", { name: "Hide from my studio" }).tap();
+  await expect(page.getByRole("button", { name: "Older world 6" })).toHaveCount(0);
+  await expect(recent.getByRole("link")).toHaveText([/The Eighth/, /The Ninth/]);
+  await page.reload();
+  await expect(recent.getByRole("link")).toHaveText([/The Eighth/, /The Ninth/]);
+  await page.getByRole("button", { name: /Hidden from my studio \(1\)/ }).tap();
+  if (SHOTS) await page.getByRole("button", { name: "Show Older world 6" }).scrollIntoViewIfNeeded();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "hidden-phone.png") });
+  await page.getByRole("button", { name: "Show Older world 6" }).tap();
+  await expect(page.getByRole("button", { name: "Older world 6" })).toBeVisible();
   await recent.getByRole("link").first().tap();
   await expect(page).toHaveURL(/last-world\/book\/8$/);
   await context.close();
