@@ -288,6 +288,9 @@ del.sg-del.sg-outside { text-decoration-color: var(--outside); }
 .chat-input textarea { flex: 1; resize: none; width: 100%; min-height: 44px; max-height: 160px; }
 
 .review { overflow: auto; padding: 12px 14px 40px; display: grid; gap: 18px; align-content: start; }
+/* One column no wider than the panel: a grid column left to itself grows to its longest word and pushes the cards off a phone. */
+.review, .review-list, .sg-card, .cm-card, .sg-jump { grid-template-columns: minmax(0, 1fr); }
+.sg-card, .cm-card { overflow-wrap: anywhere; }
 .review-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .review-head h3 { font-size: 13px; }
 .review-bulk { display: flex; gap: 6px; margin: 4px 0 8px; }

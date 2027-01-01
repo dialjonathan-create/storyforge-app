@@ -483,3 +483,29 @@ test("Rewrite… on a phone: the closed chat opens on the passage, and any wordi
   await expect(page.locator(".chat-rewriting")).toHaveCount(0);
   await context.close();
 });
+
+test("a newer draft on a phone: the list of changes has its spaces and stays on the screen", async ({ browser }, info) => {
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, hasTouch: true, isMobile: true, viewport: { width: 393, height: 760 } });
+  const page = await context.newPage();
+  await page.route((url) => url.pathname !== "/__state", async (route) => {
+    if (!(route.request().postData() || "").includes("storyforge.studio.doc.open.v1")) return route.fallback();
+    const response = await route.fetch();
+    const json = await response.json();
+    const out = json.result?.seed ? json.result : json;
+    const oldProse = out.seed.markdown;
+    const first = oldProse.split("\n\n").find((p) => p.startsWith("Keen climbed"));
+    out.outsideChange = { oldProse, newProse: oldProse.replace(first, "By the third week people had begun to come down and watch, two at a time, and then to argue about what the string was for."), source: "A newer draft from Otherwise" };
+    await route.fulfill({ response, json });
+  });
+  await openChapter(page);
+  if (!(await page.locator(".st-side").isVisible())) await page.getByRole("button", { name: "Show chat" }).click();
+  await page.getByRole("tab", { name: /Review/ }).click();
+  await expect(page.locator(".sg-card ins")).toContainText("By the third week people had begun");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "review-phone.png") });
+  const box = await page.locator(".sg-card").boundingBox();
+  expect(box.x + box.width).toBeLessThanOrEqual(393);
+  expect(await page.locator(".review").evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+  await page.getByRole("button", { name: /Accept suggestion/ }).tap();
+  await expect(body(page)).toContainText("By the third week people had begun to come down and watch, two at a time, and then to argue about what the string was for.");
+  await context.close();
+});

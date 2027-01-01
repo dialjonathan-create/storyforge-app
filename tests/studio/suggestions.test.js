@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { getSchema } from "@tiptap/core";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { MANUSCRIPT_EXTENSIONS } from "../../src/studio/schema.js";
-import { markdownToDoc, docToMarkdown } from "../../src/studio/manuscriptMarkdown.js";
+import { blockPlainText, markdownToDoc, docToMarkdown } from "../../src/studio/manuscriptMarkdown.js";
+import * as Y from "yjs";
+import { yXmlFragmentToProsemirrorJSON } from "y-prosemirror";
+import { applyOutsideChange, FRAGMENT, writeDocToFragment } from "../../src/studio/yjsManuscript.js";
 import { applyAbilityOps, convertToSuggestion, listSuggestions, resolveSuggestions, suggestionAttrs } from "../../src/studio/suggestions.js";
 
 const schema = getSchema(MANUSCRIPT_EXTENSIONS);
@@ -138,5 +141,29 @@ describe("Ability's operations (client fallback)", () => {
     const pid = s.doc.firstChild.attrs.pid;
     const { tr } = applyAbilityOps(s, [{ op: "replace", pid, quote: "Grey", text: "Pale" }], { mode: "direct" });
     expect(md(s.apply(tr))).toBe("Pale sky.");
+  });
+});
+
+describe("the list of changes reads as words (2027-01-01: a new draft read \"Bythethirdweekpeople\" on his phone)", () => {
+  function newDraft(before, after) {
+    const ydoc = new Y.Doc();
+    writeDocToFragment(ydoc.getXmlFragment(FRAGMENT), markdownToDoc(before));
+    applyOutsideChange(ydoc, markdownToDoc(before), markdownToDoc(after), { source: "A newer draft", plain: blockPlainText });
+    return EditorState.create({ schema, doc: schema.nodeFromJSON(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(FRAGMENT))) });
+  }
+
+  it("keeps the spaces of a rewritten sentence, and accepting it gives the new text", () => {
+    let s = newDraft("Boats went home slowly.\n\nNobody answered.", "Gulls flew out early.\n\nNobody answered.");
+    const [one] = listSuggestions(s.doc);
+    expect(one.removed).toBe("Boats went home slowly.");
+    expect(one.inserted).toBe("Gulls flew out early.");
+    s = s.apply(resolveSuggestions(s, [one.id], "accept"));
+    expect(md(s)).toBe("Gulls flew out early.\n\nNobody answered.");
+  });
+
+  it("shows words that stayed as a gap, and keeps paragraphs apart", () => {
+    const [one] = listSuggestions(newDraft("The old sea was very calm.\n\nShe waited.", "The new sea was very grey.\n\nHe waited.").doc);
+    expect(one.removed).toBe("old … calm.\nShe");
+    expect(one.inserted).toBe("new … grey.\nHe");
   });
 });

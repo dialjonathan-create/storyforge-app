@@ -214,6 +214,7 @@ export function collectSuggestions(doc) {
           e.firstPos = Math.min(e.firstPos, pos);
         }
       }
+      if (node.isTextblock) readWords(node, entry);
       return true;
     }
     if (!node.isInline) return false;
@@ -225,14 +226,45 @@ export function collectSuggestions(doc) {
       const last = list[list.length - 1];
       if (last && last.to === pos) last.to = pos + node.nodeSize;
       else list.push({ from: pos, to: pos + node.nodeSize });
-      const text = node.isText ? node.text : node.type.name === "hardBreak" ? "\n" : "";
-      if (kind === "ins") e.inserted += text;
-      else e.removed += text;
       e.firstPos = Math.min(e.firstPos, pos);
     }
     return false;
   });
   return out;
+}
+
+/**
+ * The words of each suggestion in one block, as a person would read them. A rewritten sentence is marked word by word
+ * and the spaces between are marked as unchanged, so joining the marked words alone ran them together
+ * ("Bythethirdweekpeople"). Spaces that stayed are kept; words that stayed are shown as "…".
+ */
+function readWords(block, entry) {
+  const nodes = [];
+  const found = new Map();
+  block.forEach((node) => {
+    const marks = {};
+    for (const m of node.marks) {
+      const kind = m.type.name === "insertion" ? "inserted" : m.type.name === "deletion" ? "removed" : null;
+      if (kind && m.attrs.id) { marks[kind] = m.attrs.id; found.set(m.attrs.id, m.attrs); }
+    }
+    nodes.push({ text: node.isText ? node.text : node.type.name === "hardBreak" ? "\n" : "", marks });
+  });
+  for (const attrs of found.values()) {
+    const e = entry(attrs);
+    for (const kind of ["inserted", "removed"]) {
+      const other = kind === "inserted" ? "removed" : "inserted";
+      let words = "";
+      let between = "";
+      for (const n of nodes) {
+        if (n.marks[kind] === attrs.id) {
+          if (words && between) words += between.trim() ? " … " : between;
+          words += n.text;
+          between = "";
+        } else if (n.marks[other] !== attrs.id) between += n.text;
+      }
+      if (words) e[kind] += (e[kind] ? "\n" : "") + words;
+    }
+  }
 }
 
 /** Suggestions in document order, for the side list and next/previous navigation. */
