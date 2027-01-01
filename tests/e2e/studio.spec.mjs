@@ -553,3 +553,54 @@ test("the studio opens with his recent drafts on top (phone)", async ({ browser 
   await expect(page).toHaveURL(/last-world\/book\/9$/);
   await context.close();
 });
+
+test("the phone drops the page: he comes back to the same paragraph", async ({ browser }, info) => {
+  const context = await browser.newContext({ baseURL: info.project.use.baseURL, hasTouch: true, isMobile: true, viewport: { width: 393, height: 760 } });
+  const page = await context.newPage();
+  const prose = Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1}. The string ran the length of the row and nobody could say what it was for, though most of them had a view.`).join("\n\n");
+  await page.route((url) => url.pathname !== "/__state", async (route) => {
+    if (!(route.request().postData() || "").includes("storyforge.studio.doc.open.v1")) return route.fallback();
+    const response = await route.fetch();
+    const json = await response.json();
+    (json.result?.seed ? json.result : json).seed = { markdown: prose, checkpoint: null };
+    await route.fulfill({ response, json });
+  });
+  await as(page, "jonathan");
+  await page.goto(CH1);
+  await expect(body(page)).toContainText("Paragraph 80.");
+  await page.waitForTimeout(700);
+  const topOfScreen = () => page.evaluate(() => {
+    const box = document.querySelector(".ms-scroll").getBoundingClientRect();
+    const p = [...document.querySelectorAll(".ms-page-body > *")].find((e) => e.getBoundingClientRect().bottom > box.top + 1);
+    return { text: p.textContent.slice(0, 14), top: Math.round(p.getBoundingClientRect().top - box.top) };
+  });
+  await page.evaluate(() => { const s = document.querySelector(".ms-scroll"); s.scrollTop = [...document.querySelectorAll(".ms-page-body > *")][41].getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop + 30; });
+  const before = await topOfScreen();
+  expect(before.text).toContain("Paragraph 42");
+  await page.waitForTimeout(600);
+  const back = async () => {
+    await expect(body(page)).toContainText("Paragraph 80.");
+    await expect.poll(async () => (await topOfScreen()).text).toBe(before.text);
+    await page.waitForTimeout(1000);
+    const now = await topOfScreen();
+    expect(now.text).toBe(before.text);
+    expect(Math.abs(now.top - before.top)).toBeLessThanOrEqual(3);
+  };
+  await page.reload();
+  await back();
+
+  // His sign-in ran out while the phone was down: the PIN, on this page, then the same paragraph.
+  await page.evaluate(() => localStorage.removeItem("otherwise_session"));
+  await page.reload();
+  await expect(page.getByRole("dialog", { name: "Welcome back, Jonathan" })).toBeVisible();
+  await page.getByLabel("PIN").fill("2468");
+  await page.getByRole("button", { name: "Keep writing" }).click();
+  await back();
+
+  // The Home Screen app starts at the front door.
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/studio\/meridian-universe\/the-meridian\/1$/);
+  await back();
+  await context.close();
+});

@@ -40,6 +40,7 @@ export default function PinResume({ userId, onResumed, standalone = false }) {
         {!userId && <p>Choose who's writing on the <a href="/">home screen</a> first.</p>}
         {error && <p className="st-error" role="alert">{error}</p>}
         {userId && <button type="submit" className="st-btn primary" disabled={busy || (!child && pin.length < 4)}>{busy ? "Signing in…" : "Keep writing"}</button>}
+        {standalone && userId && <p className="muted">Not {name}? <a href="/">Choose who's reading</a>.</p>}
       </form>
     </div>
   );
