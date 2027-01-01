@@ -519,6 +519,7 @@ test("the studio opens with his recent drafts on top (phone)", async ({ browser 
     const json = await response.json();
     const out = json.result?.universes ? json.result : json;
     const old = Array.from({ length: 6 }, (_, i) => ({ universeId: `old-${i}`, title: `Older world ${i + 1}`, kind: "interactive", stories: [{ storyId: "s", title: `Older story ${i + 1}`, level: "owner", chapters: [{ chapterNumber: 1, chapterTitle: "Beginning", status: "published", updatedAt: "2026-10-01T00:00:00Z" }] }] }));
+    old[0].stories.push({ ...old[0].stories[0], storyId: "s2", title: "Second story" });
     const book = { universeId: "last-world", title: "Last World", kind: "manuscript", stories: [{ storyId: "book", title: "The Book", level: "owner", chapters: [
       { chapterNumber: 7, chapterTitle: "Published One", status: "published", updatedAt: "2027-01-01T11:00:00Z" },
       { chapterNumber: 8, chapterTitle: "The Eighth", status: "draft", unpublished: true, updatedAt: "2027-01-01T18:00:00Z" },
@@ -533,6 +534,21 @@ test("the studio opens with his recent drafts on top (phone)", async ({ browser 
   await expect(recent.getByRole("link").first()).toBeInViewport();
   await expect(page.locator(".binder-universe h2").nth(1)).toContainText("Last World");
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "recent-phone.png") });
+  // Worlds are closed until he opens one; a world with one story opens straight to its chapters.
+  const links = page.getByRole("link", { name: /Published One|Beginning/ });
+  await expect(links).toHaveCount(0);
+  const world = page.getByRole("button", { name: /Last World/ });
+  await expect(world).toHaveAttribute("aria-expanded", "false");
+  await world.tap();
+  await expect(page.getByRole("link", { name: /Published One/ })).toBeVisible();
+  await world.tap();
+  await expect(links).toHaveCount(0);
+  await page.getByRole("button", { name: "Older world 1" }).tap();
+  await expect(page.getByRole("button", { name: "Older story 1" })).toBeVisible();
+  await expect(links).toHaveCount(0);
+  await page.getByRole("button", { name: "Second story" }).tap();
+  await expect(links).toHaveCount(1);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "worlds-open-phone.png") });
   await recent.getByRole("link").first().tap();
   await expect(page).toHaveURL(/last-world\/book\/9$/);
   await context.close();

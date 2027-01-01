@@ -57,7 +57,7 @@ function StudioHome() {
         <h1>Writing studio</h1>
         <p>Pick a chapter to write in. Changes stay in the draft until you publish them.</p>
       </header>
-      <div className="home-binder">{who ? <Binder expandAll /> : null}</div>
+      <div className="home-binder">{who ? <Binder home /> : null}</div>
     </div>
   );
 }
