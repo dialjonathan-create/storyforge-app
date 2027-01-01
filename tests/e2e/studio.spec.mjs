@@ -520,6 +520,7 @@ test("the studio opens with his recent drafts on top (phone)", async ({ browser 
     const out = json.result?.universes ? json.result : json;
     const old = Array.from({ length: 6 }, (_, i) => ({ universeId: `old-${i}`, title: `Older world ${i + 1}`, kind: "interactive", stories: [{ storyId: "s", title: `Older story ${i + 1}`, level: "owner", chapters: [{ chapterNumber: 1, chapterTitle: "Beginning", status: "published", updatedAt: "2026-10-01T00:00:00Z" }] }] }));
     old[0].stories.push({ ...old[0].stories[0], storyId: "s2", title: "Second story" });
+    old[5].stories[0].chapters.push({ chapterNumber: 2, chapterTitle: "Halfway", status: "draft", unpublished: true, updatedAt: "2027-01-01T18:30:00Z" });
     const book = { universeId: "last-world", title: "Last World", kind: "manuscript", stories: [{ storyId: "book", title: "The Book", level: "owner", chapters: [
       { chapterNumber: 7, chapterTitle: "Published One", status: "published", updatedAt: "2027-01-01T11:00:00Z" },
       { chapterNumber: 8, chapterTitle: "The Eighth", status: "draft", unpublished: true, updatedAt: "2027-01-01T18:00:00Z" },
@@ -530,7 +531,8 @@ test("the studio opens with his recent drafts on top (phone)", async ({ browser 
   await as(page, "jonathan");
   await page.goto("/studio");
   const recent = page.getByRole("region", { name: "Recent drafts" });
-  await expect(recent.getByRole("link")).toHaveText([/The Ninth/, /The Eighth/]);
+  await expect(recent.getByRole("link")).toHaveText([/The Eighth/, /The Ninth/, /Halfway/]);
+  await expect(recent.getByRole("heading", { level: 3 })).toHaveText([/The Book/, /Older story 6/]);
   await expect(recent.getByRole("link").first()).toBeInViewport();
   await expect(page.locator(".binder-universe h2").nth(1)).toContainText("Last World");
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "recent-phone.png") });
@@ -549,8 +551,20 @@ test("the studio opens with his recent drafts on top (phone)", async ({ browser 
   await page.getByRole("button", { name: "Second story" }).tap();
   await expect(links).toHaveCount(1);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "worlds-open-phone.png") });
+  // A world he isn't writing in leaves his studio, drafts and all, stays gone after a reload, and comes back.
+  await page.getByRole("button", { name: "Older world 6" }).tap();
+  await page.locator(".binder-universe", { hasText: "Older world 6" }).last().getByRole("button", { name: "Hide from my studio" }).tap();
+  await expect(page.getByRole("button", { name: "Older world 6" })).toHaveCount(0);
+  await expect(recent.getByRole("link")).toHaveText([/The Eighth/, /The Ninth/]);
+  await page.reload();
+  await expect(recent.getByRole("link")).toHaveText([/The Eighth/, /The Ninth/]);
+  await page.getByRole("button", { name: /Hidden from my studio \(1\)/ }).tap();
+  if (SHOTS) await page.getByRole("button", { name: "Show Older world 6" }).scrollIntoViewIfNeeded();
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "hidden-phone.png") });
+  await page.getByRole("button", { name: "Show Older world 6" }).tap();
+  await expect(page.getByRole("button", { name: "Older world 6" })).toBeVisible();
   await recent.getByRole("link").first().tap();
-  await expect(page).toHaveURL(/last-world\/book\/9$/);
+  await expect(page).toHaveURL(/last-world\/book\/8$/);
   await context.close();
 });
 

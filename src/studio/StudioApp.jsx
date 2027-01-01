@@ -48,7 +48,7 @@ function ChapterRoute({ settings, setSettings }) {
   return <Workspace key={`${universeId}:${storyId}:${chapter}`} universeId={universeId} storyId={storyId} page={page} chapterNumber={parseInt(chapter, 10)} settings={settings} setSettings={setSettings} />;
 }
 
-function StudioHome() {
+function StudioHome({ settings, setSettings }) {
   const who = currentSession()?.userId;
   return (
     <div className="studio-home">
@@ -58,7 +58,7 @@ function StudioHome() {
         <h1>Writing studio</h1>
         <p>Pick a chapter to write in. Changes stay in the draft until you publish them.</p>
       </header>
-      <div className="home-binder">{who ? <Binder home /> : null}</div>
+      <div className="home-binder">{who ? <Binder home settings={settings} setSettings={setSettings} /> : null}</div>
     </div>
   );
 }
@@ -77,7 +77,7 @@ export default function StudioApp() {
       </div>
       {!session ? <PinResume userId={lastWriter()} onResumed={() => window.location.reload()} standalone /> : (
         <Routes>
-          <Route index element={<StudioHome />} />
+          <Route index element={<StudioHome settings={settings} setSettings={setSettings} />} />
           <Route path="print" element={<PrintView />} />
           <Route path=":universeId/:storyId/:chapter" element={<ChapterRoute settings={settings} setSettings={setSettings} />} />
         </Routes>
